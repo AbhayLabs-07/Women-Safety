@@ -417,6 +417,7 @@ export const SafetyProvider = ({ children }) => {
     try {
       const res = await api.get(`/chat/history/${companionId}`);
       const history = res.data.map(msg => ({
+        sender_id: msg.sender_id,
         sender: msg.sender_id === user.user_id ? user.name : companionName,
         text: msg.content,
         time: new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -753,6 +754,7 @@ export const SafetyProvider = ({ children }) => {
             const msg = data.message;
             const companionName = msg.sender_name;
             const formattedMsg = {
+              sender_id: msg.sender_id,
               sender: msg.sender_name,
               text: msg.content,
               time: new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
