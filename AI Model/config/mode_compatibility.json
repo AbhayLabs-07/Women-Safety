@@ -1,0 +1,83 @@
+{
+    "_note": "Phase 2F multi-modal compatibility configuration. Single source of truth. Do NOT hardcode these values inside Python files.",
+    "_version": "2F",
+
+    "_same_mode_scores_note": "Score (0.0-1.0) when both stages share the same mode. OTHER is penalised because no meaningful sub-type is known.",
+    "same_mode_scores": {
+        "TRAIN":          1.00,
+        "METRO":          1.00,
+        "BUS":            1.00,
+        "AUTO_RICKSHAW":  1.00,
+        "TAXI":           1.00,
+        "WALK":           1.00,
+        "OTHER":          0.50
+    },
+
+    "_cross_mode_scores_note": "Score (0.0-1.0) for cross-mode stage pairs. Key format: 'MODE_A|MODE_B'. Lookup is symmetric (both orders tried).",
+    "cross_mode_scores": {
+        "TRAIN|METRO":          0.20,
+        "TRAIN|BUS":            0.10,
+        "TRAIN|AUTO_RICKSHAW":  0.15,
+        "TRAIN|TAXI":           0.15,
+        "TRAIN|WALK":           0.10,
+        "TRAIN|OTHER":          0.05,
+        "METRO|BUS":            0.35,
+        "METRO|AUTO_RICKSHAW":  0.25,
+        "METRO|TAXI":           0.25,
+        "METRO|WALK":           0.15,
+        "METRO|OTHER":          0.05,
+        "BUS|AUTO_RICKSHAW":    0.40,
+        "BUS|TAXI":             0.40,
+        "BUS|WALK":             0.25,
+        "BUS|OTHER":            0.05,
+        "AUTO_RICKSHAW|TAXI":   0.60,
+        "AUTO_RICKSHAW|WALK":   0.30,
+        "AUTO_RICKSHAW|OTHER":  0.05,
+        "TAXI|WALK":            0.25,
+        "TAXI|OTHER":           0.05,
+        "WALK|OTHER":           0.05
+    },
+
+    "_time_window_minutes_note": "Soft cap on acceptable departure-time difference per mode before compatibility degrades sharply.",
+    "time_window_minutes": {
+        "TRAIN":          30,
+        "METRO":          20,
+        "BUS":            25,
+        "AUTO_RICKSHAW":  20,
+        "TAXI":           20,
+        "WALK":           15,
+        "OTHER":          30
+    },
+
+    "_stage_importance_note": "Relative importance weight for a travel stage when computing journey_coverage_score. TRAIN has highest importance because it carries structured route information.",
+    "stage_importance": {
+        "TRAIN":          1.00,
+        "METRO":          0.85,
+        "BUS":            0.70,
+        "AUTO_RICKSHAW":  0.60,
+        "TAXI":           0.60,
+        "WALK":           0.50,
+        "OTHER":          0.40
+    },
+
+    "_non_train_stage_score_weights_note": "Weights for scoring non-TRAIN stages (or cross-mode pairs) where route_compatibility is unavailable.",
+    "non_train_stage_score_weights": {
+        "mode_weight": 0.40,
+        "time_weight": 0.60
+    },
+
+    "_journey_score_weights_note": "Phase 2F approved final score formula: final = w1*best_shared_segment_score + w2*journey_coverage_score.",
+    "journey_score_weights": {
+        "best_shared_segment_weight": 0.60,
+        "journey_coverage_weight":    0.40
+    },
+
+    "_compatibility_threshold_note": "Minimum stage-pair compatibility_score (0-100) for a stage pair to be counted as a compatible segment.",
+    "compatibility_threshold": 40,
+
+    "_time_decay_note": "Exponential decay parameters for time compatibility: exp(-(diff/scale)^exponent). Same parameters used in compatibility_engine.py.",
+    "time_decay": {
+        "scale_minutes": 25.0,
+        "exponent":       1.5
+    }
+}

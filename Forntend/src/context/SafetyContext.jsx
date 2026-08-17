@@ -1,0 +1,630 @@
+import React, { createContext, useContext, useState, useEffect } from 'react';
+import axios from 'axios';
+import {
+  initialUser,
+  initialCompanions,
+  initialChatHistory,
+  initialJourneys,
+  initialEmergencyContacts,
+  initialRecentActivity
+} from '../data/dummyData';
+
+const SafetyContext = createContext();
+
+export const useSafety = () => {
+  const context = useContext(SafetyContext);
+  if (!context) {
+    throw new Error('useSafety must be used within a SafetyProvider');
+  }
+  return context;
+};
+
+// Create Axios Instance
+const api = axios.create({
+  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api/v1',
+  headers: {
+    'Content-Type': 'application/json',
+  }
+});
+
+// Request interceptor to attach bearer token
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem('access_token');
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+export const SafetyProvider = ({ children }) => {
+  const [user, setUser] = useState(initialUser);
+  const [companions, setCompanions] = useState(initialCompanions);
+  const [matchedCompanion, setMatchedCompanion] = useState(null);
+  const [activeJourney, setActiveJourney] = useState(null);
+  const [sosActivated, setSosActivated] = useState(false);
+  const [activeSosId, setActiveSosId] = useState(null);
+  const [sosMessage, setSosMessage] = useState(
+    "EMERGENCY ALERT: I am in danger and need help immediately! My live coordinates are being shared with you."
+  );
+  const [emergencyContacts, setEmergencyContacts] = useState(initialEmergencyContacts);
+  const [chatHistory, setChatHistory] = useState(initialChatHistory);
+  const [journeys, setJourneys] = useState(initialJourneys);
+  const [recentActivity, setRecentActivity] = useState(initialRecentActivity);
+  const [isRealAuth, setIsRealAuth] = useState(false);
+
+  const saveSosMessage = (msg) => {
+    setSosMessage(msg);
+    addActivity("Emergency Message Saved", "Custom SOS message updated for emergency contacts");
+  };
+
+  // Helper to add timeline activity
+  const addActivity = (event, detail) => {
+    const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    setRecentActivity(prev => [
+      {
+        id: `act_${Date.now()}`,
+        event,
+        time,
+        detail
+      },
+      ...prev
+    ]);
+  };
+
+  // Load Real Data from Backend
+  const loadBackendData = async () => {
+    try {
+      // 1. Profile me check
+      const profileRes = await api.get('/auth/me');
+      const backendUser = {
+        name: profileRes.data.name,
+        user_id: profileRes.data.user_id,
+        email: profileRes.data.email,
+        phone: profileRes.data.phone,
+        verified: profileRes.data.is_verified,
+        average_rating: profileRes.data.average_rating,
+        total_ratings: profileRes.data.total_ratings,
+        institution: "Thakur College of Engineering",
+      };
+      setUser(backendUser);
+      setIsRealAuth(true);
+
+      // 2. Fetch Contacts
+      const contactsRes = await api.get('/auth/contacts');
+      setEmergencyContacts(contactsRes.data);
+
+      // 3. Fetch Journeys
+      const journeysRes = await api.get('/journeys');
+      const mappedJourneys = journeysRes.data.map(j => ({
+        id: j.id,
+        from: j.source,
+        to: j.destination,
+        date: new Date(j.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
+        companion: "None",
+        status: j.is_active ? "Active" : "Completed",
+        travelMode: j.segments[0]?.transport || "Train",
+        departureTime: j.departure_time,
+        stages: j.segments.map((seg, idx) => ({
+          id: idx + 1,
+          from: seg.from_location || seg.from,
+          to: seg.to_location || seg.to,
+          travelMode: seg.transport
+        }))
+      }));
+      setJourneys(mappedJourneys);
+
+      // Extract Active Journey if present
+      const active = journeysRes.data.find(j => j.is_active);
+      if (active) {
+        setActiveJourney({
+          id: active.id,
+          from: active.source,
+          to: active.destination,
+          departureTime: active.departure_time,
+          travelMode: active.segments[0]?.transport || "Train",
+          status: "Journey Scheduled",
+          stages: active.segments.map((seg, idx) => ({
+            id: idx + 1,
+            from: seg.from_location || seg.from,
+            to: seg.to_location || seg.to,
+            travelMode: seg.transport
+          }))
+        });
+        
+        // Load matches
+        await fetchMatchesForJourney(active.id);
+      }
+
+      addActivity("Sync Complete", "Loaded user credentials and journeys from database");
+    } catch (err) {
+      console.error("Failed loading backend credentials, falling back to mock guest profile:", err);
+      logout();
+    }
+  };
+
+  // Auth Operations
+  const login = async (userId, password) => {
+    try {
+      const res = await api.post('/auth/login', { user_id: userId, password });
+      localStorage.setItem('access_token', res.data.access_token);
+      localStorage.setItem('user_id', res.data.user_id);
+      localStorage.setItem('user_name', res.data.name);
+      await loadBackendData();
+      return true;
+    } catch (err) {
+      const msg = err.response?.data?.detail || "Invalid login credentials";
+      throw new Error(msg);
+    }
+  };
+
+  const register = async (userData) => {
+    try {
+      await api.post('/auth/register', userData);
+      return true;
+    } catch (err) {
+      const msg = err.response?.data?.detail || "User Registration failed";
+      throw new Error(msg);
+    }
+  };
+
+  const logout = () => {
+    localStorage.removeItem('access_token');
+    localStorage.removeItem('user_id');
+    localStorage.removeItem('user_name');
+    setUser(initialUser);
+    setCompanions(initialCompanions);
+    setMatchedCompanion(null);
+    setActiveJourney(null);
+    setSosActivated(false);
+    setJourneys(initialJourneys);
+    setEmergencyContacts(initialEmergencyContacts);
+    setChatHistory(initialChatHistory);
+    setIsRealAuth(false);
+    addActivity("Logged Out", "Switched back to simulated commuter dashboard");
+  };
+
+  // Emergency Contacts CRUD
+  const addContact = async (contact) => {
+    if (isRealAuth) {
+      try {
+        await api.post('/auth/contacts', {
+          name: contact.name,
+          phone: contact.phone,
+          relation: contact.relation
+        });
+        const contactsRes = await api.get('/auth/contacts');
+        setEmergencyContacts(contactsRes.data);
+        addActivity("Contact Added", `${contact.name} added to emergency list`);
+      } catch (err) {
+        console.error("Failed storing emergency contact:", err);
+      }
+    } else {
+      const newContact = {
+        id: `contact_${Date.now()}`,
+        ...contact
+      };
+      setEmergencyContacts(prev => [...prev, newContact]);
+      addActivity("Contact Added (Simulated)", `${contact.name} added to emergency list`);
+    }
+  };
+
+  const updateContact = (id, updatedFields) => {
+    setEmergencyContacts(prev =>
+      prev.map(c => c.id === id || c._id === id ? { ...c, ...updatedFields } : c)
+    );
+    addActivity("Contact Updated", `Emergency contact modified`);
+  };
+
+  const deleteContact = async (id) => {
+    if (isRealAuth) {
+      try {
+        await api.delete(`/auth/contacts/${id}`);
+        const contactsRes = await api.get('/auth/contacts');
+        setEmergencyContacts(contactsRes.data);
+        addActivity("Contact Removed", "Emergency contact removed from database");
+      } catch (err) {
+        console.error("Failed deleting emergency contact:", err);
+      }
+    } else {
+      setEmergencyContacts(prev => prev.filter(c => c.id !== id && c._id !== id));
+      addActivity("Contact Removed (Simulated)", "Contact removed from emergency list");
+    }
+  };
+
+
+
+  // Matches Calculation Fetching
+  const fetchMatchesForJourney = async (journeyId) => {
+    try {
+      await api.post('/matches/find', { journey_id: journeyId });
+      const matchesRes = await api.get('/matches');
+      const mappedCompanions = matchesRes.data.map((m, idx) => ({
+        id: m.user_2_id,
+        name: m.user_2_name || "Companion User",
+        institution: "TCET",
+        institutionId: m.user_2_id,
+        routeMatch: Math.round(m.compatibility_score),
+        timeMatch: 100 - Math.min(100, Math.round(m.time_difference_minutes)),
+        rating: m.user_2_rating || 5.0,
+        status: "Online",
+        departureTime: m.time_difference_minutes ? `Diff: ${m.time_difference_minutes}m` : "Same Time",
+        travelMode: m.matched_transport_modes[0] || "Train",
+        from: m.shared_source ? "Shared Start" : "Nearby Start",
+        to: m.shared_destination ? "Shared End" : "Nearby End",
+        avatar: `https://i.pravatar.cc/300?img=${(idx % 70) + 1}`,
+        journeyId: m.journey_2_id,
+        matchId: m.id
+      }));
+      setCompanions(mappedCompanions);
+    } catch (err) {
+      console.error("Failed fetching companion matches:", err);
+    }
+  };
+
+  // Publish Journey
+  const publishJourneyAndFindMatches = async (stages, date, time) => {
+    if (!isRealAuth) {
+      addActivity("Search Scheduled (Simulated)", `Found route overlaps for commute`);
+      return;
+    }
+    try {
+      const source = stages[0]?.from || "TCET College";
+      const destination = stages[stages.length - 1]?.to || "Borivali";
+      const departure_time = time || "19:00";
+      
+      const payload = {
+        source,
+        destination,
+        departure_time,
+        segments: stages.map(st => ({
+          from: st.from,
+          to: st.to,
+          transport: st.travelMode || "Train"
+        }))
+      };
+
+      const res = await api.post('/journeys', payload);
+      const journeyId = res.data.id;
+      
+      setActiveJourney({
+        id: journeyId,
+        from: source,
+        to: destination,
+        departureTime: departure_time,
+        travelMode: stages[0]?.travelMode || "Train",
+        status: "Journey Scheduled",
+        stages
+      });
+
+      await fetchMatchesForJourney(journeyId);
+      
+      // Refresh journeys list
+      const journeysRes = await api.get('/journeys');
+      const mappedJourneys = journeysRes.data.map(j => ({
+        id: j.id,
+        from: j.source,
+        to: j.destination,
+        date: new Date(j.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
+        companion: "None",
+        status: j.is_active ? "Active" : "Completed",
+        travelMode: j.segments[0]?.transport || "Train",
+        departureTime: j.departure_time,
+        stages: j.segments.map((seg, idx) => ({
+          id: idx + 1,
+          from: seg.from_location || seg.from,
+          to: seg.to_location || seg.to,
+          travelMode: seg.transport
+        }))
+      }));
+      setJourneys(mappedJourneys);
+    } catch (err) {
+      console.error("Failed publishing journey itinerary:", err);
+      alert("Failed publishing journey: " + (err.response?.data?.detail || err.message));
+    }
+  };
+
+  // Chat Synchronization
+  const fetchChatHistory = async (companionId, companionName) => {
+    if (!isRealAuth) return;
+    try {
+      const res = await api.get(`/chat/history/${companionId}`);
+      const history = res.data.map(msg => ({
+        sender: msg.sender_id === user.user_id ? user.name : companionName,
+        text: msg.content,
+        time: new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      }));
+      setChatHistory(prev => ({
+        ...prev,
+        [companionName]: history
+      }));
+    } catch (err) {
+      console.error("Failed fetching chat logs:", err);
+    }
+  };
+
+  const sendChatMessage = async (companionName, text) => {
+    const companion = companions.find(c => c.name === companionName) || matchedCompanion;
+    const companionId = companion?.id;
+
+    if (isRealAuth && companionId) {
+      try {
+        await api.post('/chat/send', {
+          receiver_id: companionId,
+          content: text
+        });
+        await fetchChatHistory(companionId, companionName);
+        addActivity("Message Dispatched", `Sent to ${companionName}`);
+      } catch (err) {
+        console.error("Failed sending message:", err);
+      }
+    } else {
+      const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      setChatHistory(prev => {
+        const companionChat = prev[companionName] ? [...prev[companionName]] : [];
+        return {
+          ...prev,
+          [companionName]: [...companionChat, { sender: user.name, text, time }]
+        };
+      });
+      addActivity("Message Sent (Simulated)", `Chat text sent to ${companionName}`);
+
+      setTimeout(() => {
+        const replies = [
+          "Sounds good! I'm near the gate.",
+          "Okay, I am on my way now.",
+          "Got it! Sharing my live status with you too.",
+          "Awesome! Let me know when you reach.",
+          "Sure, let's stick together."
+        ];
+        const randomReply = replies[Math.floor(Math.random() * replies.length)];
+        const replyTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+        setChatHistory(prev => {
+          const companionChat = prev[companionName] ? [...prev[companionName]] : [];
+          return {
+            ...prev,
+            [companionName]: [...companionChat, { sender: companionName, text: randomReply, time: replyTime }]
+          };
+        });
+      }, 1200);
+    }
+  };
+
+  // Booking Simulation
+  const requestCompanion = (companion, stages = []) => {
+    setMatchedCompanion(companion);
+    const finalStages = stages.length > 0 ? stages : [
+      { id: 1, from: companion.from || "TCET College", to: companion.to || "Destination", travelMode: companion.travelMode || "Local Train" }
+    ];
+    setActiveJourney(prev => ({
+      ...prev,
+      status: "Companion Matched",
+      stages: finalStages
+    }));
+    addActivity("Companion Matched", `Connected with ${companion.name} (${companion.routeMatch}% Match)`);
+  };
+
+  const startJourney = () => {
+    setActiveJourney(prev => ({ ...prev, status: "Journey Started" }));
+    addActivity("Journey Started", `Headed towards ${activeJourney?.to}`);
+  };
+
+  const endJourney = async (completed = true) => {
+    if (isRealAuth && activeJourney && activeJourney.id) {
+      try {
+        await api.delete(`/journeys/${activeJourney.id}`);
+        const journeysRes = await api.get('/journeys');
+        const mappedJourneys = journeysRes.data.map(j => ({
+          id: j.id,
+          from: j.source,
+          to: j.destination,
+          date: new Date(j.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
+          companion: matchedCompanion ? matchedCompanion.name : "None",
+          status: "Completed",
+          travelMode: j.segments[0]?.transport || "Train",
+          departureTime: j.departure_time,
+          stages: j.segments.map((seg, idx) => ({
+            id: idx + 1,
+            from: seg.from_location || seg.from,
+            to: seg.to_location || seg.to,
+            travelMode: seg.transport
+          }))
+        }));
+        setJourneys(mappedJourneys);
+        addActivity("Journey Completed", `Arrived safely at ${activeJourney.to}`);
+      } catch (err) {
+        console.error("Failed ending active journey:", err);
+      }
+    } else {
+      addActivity("Journey Cancelled (Simulated)", `Route sharing stopped`);
+    }
+    setActiveJourney(null);
+  };
+
+  // SOS Trigger
+  const triggerSOS = async (status) => {
+    setSosActivated(status);
+    if (isRealAuth) {
+      if (status) {
+        try {
+          const payload = {
+            latitude: 19.2063,
+            longitude: 72.8459,
+            location_address: "Thakur College of Engineering & Technology Campus",
+            alert_message: sosMessage,
+            journey_id: activeJourney?.id || null
+          };
+          const res = await api.post('/sos/trigger', payload);
+          setActiveSosId(res.data.id);
+          addActivity("SOS Activated", "Emergency alert broadcasted securely to database & emergency contacts");
+        } catch (err) {
+          console.error("Failed triggering SOS alert:", err);
+        }
+      } else {
+        if (activeSosId) {
+          try {
+            await api.put(`/sos/${activeSosId}/resolve`);
+            setActiveSosId(null);
+            addActivity("SOS Resolved", "Safety confirmed, distress alert cancelled");
+          } catch (err) {
+            console.error("Failed resolving SOS alert:", err);
+          }
+        }
+      }
+    } else {
+      if (status) {
+        addActivity("SOS Activated (Simulated)", "Emergency alert broadcasted (Simulated)");
+      } else {
+        addActivity("SOS Resolved (Simulated)", "Safety confirmed, alert cancelled (Simulated)");
+      }
+    }
+  };
+
+  // Rating Submission
+  const submitRating = async (companionName, stars, experience, feedback) => {
+    const companion = companions.find(c => c.name === companionName) || matchedCompanion;
+    const companionId = companion?.id;
+    const journeyId = activeJourney?.id || null;
+
+    if (isRealAuth && companionId) {
+      try {
+        await api.post('/ratings', {
+          companion_id: companionId,
+          journey_id: journeyId,
+          rating: stars,
+          review: feedback,
+          tags: [experience]
+        });
+        addActivity("Rating Submitted", `Rated companion ${companionName} ${stars} Stars`);
+      } catch (err) {
+        console.error("Failed submitting rating:", err);
+      }
+    } else {
+      const feedbackRecord = {
+        id: `rating_${Date.now()}`,
+        companionName,
+        stars,
+        experience,
+        feedback,
+        date: new Date().toLocaleDateString()
+      };
+      setRatingsSubmitted(prev => [feedbackRecord, ...prev]);
+      addActivity("Rating Submitted (Simulated)", `Rated ${companionName} ${stars} Stars`);
+    }
+  };
+
+  const completeJourneyWithRating = async (stars, experience, feedback) => {
+    if (activeJourney && matchedCompanion) {
+      await submitRating(matchedCompanion.name, stars, experience, feedback);
+      await endJourney(true);
+    }
+  };
+
+  const [ratingsSubmitted, setRatingsSubmitted] = useState([
+    {
+      id: "rating_pre1",
+      companionName: "Riya Mehta",
+      stars: 5,
+      experience: "Very Good",
+      feedback: "Riya arrived exactly on time near the canteen. We shared an auto rickshaw safely.",
+      date: "12/08/2026"
+    }
+  ]);
+
+  const [feedbacks, setFeedbacks] = useState([
+    {
+      id: "f1",
+      name: "Ananya R.",
+      college: "Thakur College",
+      quote: "I stopped avoiding the late lecture slot once I could see a verified companion on my route home.",
+      rating: 5,
+      date: "14 Aug 2026"
+    }
+  ]);
+
+  const addFeedback = (name, college, quote, rating) => {
+    const newFeedback = {
+      id: `fb_${Date.now()}`,
+      name: name || user.name,
+      college: college || user.institution || "TCET",
+      quote,
+      rating: Number(rating) || 5,
+      date: new Date().toLocaleDateString()
+    };
+    setFeedbacks(prev => [newFeedback, ...prev]);
+    addActivity("Feedback Submitted", `Posted community feedback: "${quote.substring(0, 30)}..."`);
+  };
+
+  // Color Palette Theme Management
+  const [theme, setTheme] = useState('plum');
+
+  const changeTheme = (newTheme) => {
+    setTheme(newTheme);
+    document.documentElement.setAttribute('data-theme', newTheme);
+    addActivity("Theme Changed", `Color palette set to ${newTheme.toUpperCase()}`);
+  };
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    // Auto-load session if token exists
+    const token = localStorage.getItem('access_token');
+    if (token) {
+      loadBackendData();
+    }
+  }, [theme]);
+
+  // Admin Misconduct Reports State
+  const [reportsSubmitted, setReportsSubmitted] = useState([]);
+
+  const reportCompanion = (companionName, reason, details) => {
+    const newReport = {
+      id: `report_${Date.now()}`,
+      companionName,
+      reason,
+      details,
+      date: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+    };
+    setReportsSubmitted(prev => [newReport, ...prev]);
+    addActivity("Report Submitted", `Misconduct report filed for ${companionName} (${reason})`);
+  };
+
+  return (
+    <SafetyContext.Provider value={{
+      user,
+      companions,
+      matchedCompanion,
+      activeJourney,
+      sosActivated,
+      sosMessage,
+      saveSosMessage,
+      emergencyContacts,
+      chatHistory,
+      journeys,
+      recentActivity,
+      triggerSOS,
+      addContact,
+      updateContact,
+      deleteContact,
+      sendChatMessage,
+      requestCompanion,
+      startJourney,
+      endJourney,
+      submitRating,
+      ratingsSubmitted,
+      completeJourneyWithRating,
+      theme,
+      changeTheme,
+      reportsSubmitted,
+      reportCompanion,
+      feedbacks,
+      addFeedback,
+      login,
+      register,
+      logout,
+      publishJourneyAndFindMatches,
+      fetchChatHistory
+    }}>
+      {children}
+    </SafetyContext.Provider>
+  );
+};

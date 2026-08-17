@@ -1,0 +1,53 @@
+column_name,data_type,missing_count,missing_percentage,unique_count,example_value,purpose,model_usage,recommended_action,leakage_risk
+Unnamed: 0,str,0,0.0,7000,PAIR000001,Feature,Yes,KEEP,SAFE
+user_a_id,str,0,0.0,7000,UA006501,Identifier,No,REMOVE,SAFE
+user_a_source,str,0,0.0,66,Kandivali,Feature,Yes,KEEP,SAFE
+user_a_source_station,str,0,0.0,22,Kandivali,Routing Information,Yes,KEEP,SAFE
+user_a_source_station_shortform,str,0,0.0,22,KLV,Routing Information,Yes,KEEP,SAFE
+user_a_source_latitude,float64,0,0.0,6780,19.206326,Location Coordinates,Yes,KEEP,SAFE
+user_a_source_longitude,float64,0,0.0,6346,72.845915,Location Coordinates,Yes,KEEP,SAFE
+user_a_destination,str,0,0.0,66,Santacruz,Feature,Yes,KEEP,SAFE
+user_a_destination_station,str,0,0.0,22,Santacruz,Routing Information,Yes,KEEP,SAFE
+user_a_destination_station_shortform,str,0,0.0,22,STC,Routing Information,Yes,KEEP,SAFE
+user_a_destination_latitude,float64,0,0.0,6776,19.074145,Location Coordinates,Yes,KEEP,SAFE
+user_a_destination_longitude,float64,0,0.0,6270,72.839675,Location Coordinates,Yes,KEEP,SAFE
+user_a_departure_time,str,0,0.0,900,09:38,Temporal Feature,Yes,KEEP,SAFE
+user_a_expected_arrival_time,str,0,0.0,995,10:21,Temporal Feature,Yes,KEEP,SAFE
+user_a_travel_mode,str,0,0.0,6,Train + Walking,Feature,Yes,KEEP,SAFE
+user_a_route,str,0,0.0,372,Kandivali → Malad → Goregaon → Ram Mandir → Jogeshwari → Andheri → Vile Parle → Santacruz,Routing Information,Yes,KEEP,SAFE
+user_a_route_stations,str,0,0.0,372,Kandivali|Malad|Goregaon|Ram Mandir|Jogeshwari|Andheri|Vile Parle|Santacruz,Routing Information,Yes,KEEP,SAFE
+user_a_route_stations_shortform,str,0,0.0,372,KLV|MDD|GG|RMD|JOS|ADH|VP|STC,Routing Information,Yes,KEEP,SAFE
+user_a_route_distance_km,float64,0,0.0,2120,15.46,Routing Information,Yes,KEEP,SAFE
+user_a_expected_travel_time_min,float64,0,0.0,717,43.4,Temporal Feature,Yes,KEEP,SAFE
+user_b_id,str,0,0.0,7000,UB006501,Identifier,No,REMOVE,SAFE
+user_b_source,str,0,0.0,66,Malad West,Feature,Yes,KEEP,SAFE
+user_b_source_station,str,0,0.0,22,Malad,Routing Information,Yes,KEEP,SAFE
+user_b_source_station_shortform,str,0,0.0,22,MDD,Routing Information,Yes,KEEP,SAFE
+user_b_source_latitude,float64,0,0.0,6771,19.18265,Location Coordinates,Yes,KEEP,SAFE
+user_b_source_longitude,float64,0,0.0,6382,72.848191,Location Coordinates,Yes,KEEP,SAFE
+user_b_destination,str,0,0.0,66,Khar Road West,Feature,Yes,KEEP,SAFE
+user_b_destination_station,str,0,0.0,22,Khar Road,Routing Information,Yes,KEEP,SAFE
+user_b_destination_station_shortform,str,0,0.0,22,KHAR,Routing Information,Yes,KEEP,SAFE
+user_b_destination_latitude,float64,0,0.0,6793,19.069376,Location Coordinates,Yes,KEEP,SAFE
+user_b_destination_longitude,float64,0,0.0,6350,72.837807,Location Coordinates,Yes,KEEP,SAFE
+user_b_departure_time,str,0,0.0,932,08:20,Temporal Feature,Yes,KEEP,SAFE
+user_b_expected_arrival_time,str,0,0.0,996,08:58,Temporal Feature,Yes,KEEP,SAFE
+user_b_travel_mode,str,0,0.0,6,Train + Walking,Feature,Yes,KEEP,SAFE
+user_b_route,str,0,0.0,443,Malad → Goregaon → Ram Mandir → Jogeshwari → Andheri → Vile Parle → Santacruz → Khar Road,Routing Information,Yes,KEEP,SAFE
+user_b_route_stations,str,0,0.0,443,Malad|Goregaon|Ram Mandir|Jogeshwari|Andheri|Vile Parle|Santacruz|Khar Road,Routing Information,Yes,KEEP,SAFE
+user_b_route_stations_shortform,str,0,0.0,443,MDD|GG|RMD|JOS|ADH|VP|STC|KHAR,Routing Information,Yes,KEEP,SAFE
+user_b_route_distance_km,float64,0,0.0,2207,13.85,Routing Information,Yes,KEEP,SAFE
+user_b_expected_travel_time_min,float64,0,0.0,754,37.7,Temporal Feature,Yes,KEEP,SAFE
+user_a_total_companion_requests,int64,0,0.0,27,9,Historical usage,Maybe,REVIEW,POSSIBLE LEAKAGE
+user_a_accepted_matches,int64,0,0.0,23,8,Post-trip Historical Data,No,REMOVE,HIGH LEAKAGE
+user_a_successful_trips,int64,0,0.0,16,5,Post-trip Historical Data,No,REMOVE,HIGH LEAKAGE
+user_a_cancelled_trips,int64,0,0.0,11,0,Post-trip Historical Data,No,REMOVE,HIGH LEAKAGE
+user_a_no_show_count,int64,0,0.0,10,2,Post-trip Historical Data,No,REMOVE,HIGH LEAKAGE
+user_a_completed_trips,int64,0,0.0,19,6,Post-trip Historical Data,No,REMOVE,HIGH LEAKAGE
+user_b_total_companion_requests,int64,0,0.0,25,9,Historical usage,Maybe,REVIEW,POSSIBLE LEAKAGE
+user_b_accepted_matches,int64,0,0.0,23,6,Post-trip Historical Data,No,REMOVE,HIGH LEAKAGE
+user_b_successful_trips,int64,0,0.0,17,2,Post-trip Historical Data,No,REMOVE,HIGH LEAKAGE
+user_b_cancelled_trips,int64,0,0.0,10,1,Post-trip Historical Data,No,REMOVE,HIGH LEAKAGE
+user_b_no_show_count,int64,0,0.0,12,0,Post-trip Historical Data,No,REMOVE,HIGH LEAKAGE
+user_b_completed_trips,int64,0,0.0,22,5,Post-trip Historical Data,No,REMOVE,HIGH LEAKAGE
+match_success,int64,0,0.0,2,1,Target Variable,Target,KEEP,SAFE

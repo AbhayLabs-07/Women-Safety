@@ -1,0 +1,38 @@
+{
+    "model_type": "Random Forest",
+    "feature_list": [
+        "user_a_route_length",
+        "user_b_route_length",
+        "common_station_count",
+        "route_overlap_percentage",
+        "departure_time_difference_minutes",
+        "arrival_time_difference_minutes",
+        "departure_time_similarity",
+        "arrival_time_similarity",
+        "source_geographic_distance",
+        "destination_geographic_distance",
+        "journey_distance_difference",
+        "journey_length_similarity",
+        "expected_travel_time_difference",
+        "same_direction_filled",
+        "direction_undefined"
+    ],
+    "training_dataset": "compatibility_features.csv",
+    "random_seed": 42,
+    "preprocessing_steps": [
+        "same_direction_imputation",
+        "na_fill_zero"
+    ],
+    "hyperparameters": "{'bootstrap': True, 'ccp_alpha': 0.0, 'class_weight': 'balanced', 'criterion': 'gini', 'max_depth': 10, 'max_features': 'sqrt', 'max_leaf_nodes': None, 'max_samples': None, 'min_impurity_decrease': 0.0, 'min_samples_leaf': 1, 'min_samples_split': 5, 'min_weight_fraction_leaf': 0.0, 'monotonic_cst': None, 'n_estimators': 100, 'n_jobs': None, 'oob_score': False, 'random_state': 42, 'verbose': 0, 'warm_start': False}",
+    "validation_metrics": {
+        "cv_roc_auc_mean": 0.9221420968250632,
+        "cv_f1_mean": 0.8568788592853173
+    },
+    "test_metrics": {
+        "test_roc_auc": 0.911825063078217,
+        "test_f1": 0.8453105968331304,
+        "test_accuracy": 0.8185714285714286
+    },
+    "calibration_brier_score": 0.11928074830430302,
+    "training_date": "2026-08-15T13:11:01.064453"
+}

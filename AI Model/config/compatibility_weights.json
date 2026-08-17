@@ -1,0 +1,22 @@
+{
+    "_note": "Phase 2E initial weights — NOT scientifically validated. All values are fully configurable.",
+    "_architecture": "Two-layer: Layer 1 = Random Forest (15 ML features), Layer 2 = 8 product-level parameters",
+
+    "route_compatibility": 40.0,
+    "time_compatibility": 25.0,
+    "location_compatibility": 15.0,
+    "travel_mode": 5.0,
+    "companion_reliability": 15.0,
+
+    "route_similarity_sub_weight": 0.5,
+    "route_overlap_sub_weight": 0.5,
+
+    "departure_time_sub_weight": 1.0,
+
+    "start_location_sub_weight": 0.5,
+    "destination_sub_weight": 0.5,
+
+    "companion_reliability_unavailable_default": 0.5,
+
+    "opposite_direction_penalty_multiplier": 0.2
+}

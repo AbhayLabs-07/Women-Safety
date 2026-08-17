@@ -1,0 +1,22 @@
+{
+    "model_name": "Random Forest",
+    "expected_features": [
+        "user_a_route_length",
+        "user_b_route_length",
+        "common_station_count",
+        "route_overlap_percentage",
+        "departure_time_difference_minutes",
+        "arrival_time_difference_minutes",
+        "departure_time_similarity",
+        "arrival_time_similarity",
+        "source_geographic_distance",
+        "destination_geographic_distance",
+        "journey_distance_difference",
+        "journey_length_similarity",
+        "expected_travel_time_difference",
+        "same_direction_filled",
+        "direction_undefined"
+    ],
+    "feature_order_strict": true,
+    "missing_value_imputation": 0.0
+}

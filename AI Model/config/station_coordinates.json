@@ -1,0 +1,102 @@
+{
+    "Churchgate": {
+        "lat": 18.9322,
+        "lon": 72.8264
+    },
+    "Marine Lines": {
+        "lat": 18.9433,
+        "lon": 72.8216
+    },
+    "Charni Road": {
+        "lat": 18.9515,
+        "lon": 72.8171
+    },
+    "Grant Road": {
+        "lat": 18.9632,
+        "lon": 72.8143
+    },
+    "Mumbai Central": {
+        "lat": 18.9696,
+        "lon": 72.8201
+    },
+    "Mahalaxmi": {
+        "lat": 18.982,
+        "lon": 72.8248
+    },
+    "Lower Parel": {
+        "lat": 18.995,
+        "lon": 72.8305
+    },
+    "Prabhadevi": {
+        "lat": 19.0168,
+        "lon": 72.8265
+    },
+    "Dadar": {
+        "lat": 19.0177,
+        "lon": 72.8443
+    },
+    "Matunga Road": {
+        "lat": 19.0283,
+        "lon": 72.844
+    },
+    "Mahim": {
+        "lat": 19.0408,
+        "lon": 72.8414
+    },
+    "Bandra": {
+        "lat": 19.0545,
+        "lon": 72.8397
+    },
+    "Khar Road": {
+        "lat": 19.0702,
+        "lon": 72.8361
+    },
+    "Santacruz": {
+        "lat": 19.082,
+        "lon": 72.8418
+    },
+    "Vile Parle": {
+        "lat": 19.0997,
+        "lon": 72.847
+    },
+    "Andheri": {
+        "lat": 19.1196,
+        "lon": 72.8469
+    },
+    "Jogeshwari": {
+        "lat": 19.1368,
+        "lon": 72.8509
+    },
+    "Ram Mandir": {
+        "lat": 19.1462,
+        "lon": 72.8451
+    },
+    "Goregaon": {
+        "lat": 19.1648,
+        "lon": 72.8486
+    },
+    "Malad": {
+        "lat": 19.1868,
+        "lon": 72.8483
+    },
+    "Kandivali": {
+        "lat": 19.2063,
+        "lon": 72.8459
+    },
+    "Borivali": {
+        "lat": 19.2311,
+        "lon": 72.8564
+    },
+    "Dahisar": {
+        "lat": 19.2496,
+        "lon": 72.8594
+    },
+    "Mira Road": {
+        "lat": 19.2806,
+        "lon": 72.8558
+    },
+    "Bhayandar": {
+        "lat": 19.3134,
+        "lon": 72.8517
+    }
+}
