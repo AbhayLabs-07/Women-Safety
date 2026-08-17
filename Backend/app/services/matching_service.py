@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone, timedelta
 from typing import List
 from bson import ObjectId
 from fastapi import HTTPException, status
@@ -136,6 +136,13 @@ class MatchingService:
                 companion = await db.users.find_one({"user_id": other_user_id})
                 companion_name = companion.get("name", "Companion User") if companion else "Companion User"
                 companion_rating = companion.get("average_rating", 5.0) if companion else 5.0
+                comp_online = False
+                comp_last_seen = None
+                if companion:
+                    comp_last_seen = companion.get("last_seen")
+                    if companion.get("is_online", False) and comp_last_seen:
+                        if datetime.now(timezone.utc) - comp_last_seen < timedelta(seconds=30):
+                            comp_online = True
 
                 # Check if match record already exists between these 2 journeys
                 match_filter = {
@@ -156,7 +163,7 @@ class MatchingService:
                     "time_difference_minutes": comp_result["time_difference_minutes"],
                     "matched_transport_modes": comp_result["matched_transport_modes"],
                     "status": "PENDING",
-                    "created_at": datetime.utcnow()
+                    "created_at": datetime.now(timezone.utc)
                 }
 
                 existing_match = await db.matches.find_one(match_filter)
@@ -173,6 +180,8 @@ class MatchingService:
                     user_2_id=other_user_id,
                     user_2_name=companion_name,
                     user_2_rating=companion_rating,
+                    user_2_online=comp_online,
+                    user_2_last_seen=comp_last_seen,
                     journey_1_id=journey_id,
                     journey_2_id=other_journey_id,
                     compatibility_score=comp_result["compatibility_score"],
@@ -181,7 +190,7 @@ class MatchingService:
                     time_difference_minutes=comp_result["time_difference_minutes"],
                     matched_transport_modes=comp_result["matched_transport_modes"],
                     status="PENDING",
-                    created_at=datetime.utcnow()
+                    created_at=datetime.now(timezone.utc)
                 ))
 
         # Sort results by compatibility score descending
@@ -203,6 +212,13 @@ class MatchingService:
             companion = await db.users.find_one({"user_id": companion_id})
             companion_name = companion.get("name", "Companion User") if companion else "Companion User"
             companion_rating = companion.get("average_rating", 5.0) if companion else 5.0
+            comp_online = False
+            comp_last_seen = None
+            if companion:
+                comp_last_seen = companion.get("last_seen")
+                if companion.get("is_online", False) and comp_last_seen:
+                    if datetime.now(timezone.utc) - comp_last_seen < timedelta(seconds=30):
+                        comp_online = True
 
             results.append(MatchResponse(
                 id=str(d["_id"]),
@@ -210,6 +226,8 @@ class MatchingService:
                 user_2_id=companion_id,
                 user_2_name=companion_name,
                 user_2_rating=companion_rating,
+                user_2_online=comp_online,
+                user_2_last_seen=comp_last_seen,
                 journey_1_id=d["journey_1_id"],
                 journey_2_id=d["journey_2_id"],
                 compatibility_score=d.get("compatibility_score", 0.0),
@@ -218,7 +236,7 @@ class MatchingService:
                 time_difference_minutes=d.get("time_difference_minutes", 0),
                 matched_transport_modes=d.get("matched_transport_modes", []),
                 status=d.get("status", "PENDING"),
-                created_at=d.get("created_at", datetime.utcnow())
+                created_at=d.get("created_at", datetime.now(timezone.utc))
             ))
 
         return results

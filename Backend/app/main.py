@@ -4,15 +4,21 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.database.mongo import connect_to_mongo, close_mongo_connection
-from app.routes import auth, journeys, matches, chat, sos, ratings, admin, debug
+from app.routes import auth, journeys, matches, chat, sos, ratings, admin, debug, presence, requests
 
+
+import asyncio
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup DB connection
     await connect_to_mongo()
+    # Start presence cleanup background loop
+    from app.routes.presence import presence_cleanup_loop
+    cleanup_task = asyncio.create_task(presence_cleanup_loop())
     yield
     # Shutdown DB connection
+    cleanup_task.cancel()
     await close_mongo_connection()
 
 
@@ -54,6 +60,8 @@ app.include_router(sos.router, prefix=api_prefix)
 app.include_router(ratings.router, prefix=api_prefix)
 app.include_router(admin.router, prefix=api_prefix)
 app.include_router(debug.router, prefix=api_prefix)
+app.include_router(presence.router, prefix=api_prefix)
+app.include_router(requests.router, prefix=api_prefix)
 
 
 @app.get("/", summary="Platform Root")

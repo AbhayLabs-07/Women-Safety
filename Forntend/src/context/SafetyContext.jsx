@@ -51,6 +51,62 @@ export const SafetyProvider = ({ children }) => {
   const [journeys, setJourneys] = useState(initialJourneys);
   const [recentActivity, setRecentActivity] = useState(initialRecentActivity);
   const [isRealAuth, setIsRealAuth] = useState(false);
+  const [incomingRequests, setIncomingRequests] = useState([]);
+  const [outgoingRequests, setOutgoingRequests] = useState([]);
+  const [ws, setWs] = useState(null);
+
+  const fetchRequests = async () => {
+    if (!localStorage.getItem('access_token')) return;
+    try {
+      const incomingRes = await api.get('/companion-requests?type=incoming');
+      setIncomingRequests(incomingRes.data);
+      const outgoingRes = await api.get('/companion-requests?type=outgoing');
+      setOutgoingRequests(outgoingRes.data);
+    } catch (err) {
+      console.error("Failed fetching companion requests:", err);
+    }
+  };
+
+  const acceptRequest = async (requestId) => {
+    try {
+      const res = await api.put(`/companion-requests/${requestId}`, { status: "accepted" });
+      addActivity("Request Accepted", `You accepted ${res.data.sender_name}'s request`);
+      await fetchRequests();
+      // Find matching companion from state and set as matched
+      const comp = companions.find(c => c.id === res.data.sender_id);
+      if (comp) {
+        setMatchedCompanion(comp);
+        setActiveJourney(prev => prev ? { ...prev, status: "Companion Matched" } : null);
+      } else {
+        if (activeJourney) await fetchMatchesForJourney(activeJourney.id);
+      }
+    } catch (err) {
+      console.error("Failed accepting request:", err);
+      alert(err.response?.data?.detail || "Error accepting request");
+    }
+  };
+
+  const rejectRequest = async (requestId) => {
+    try {
+      const res = await api.put(`/companion-requests/${requestId}`, { status: "rejected" });
+      addActivity("Request Rejected", `You rejected ${res.data.sender_name}'s request`);
+      await fetchRequests();
+    } catch (err) {
+      console.error("Failed rejecting request:", err);
+      alert(err.response?.data?.detail || "Error rejecting request");
+    }
+  };
+
+  const cancelRequest = async (requestId) => {
+    try {
+      const res = await api.put(`/companion-requests/${requestId}`, { status: "cancelled" });
+      addActivity("Request Cancelled", `Cancelled request to ${res.data.receiver_name}`);
+      await fetchRequests();
+    } catch (err) {
+      console.error("Failed cancelling request:", err);
+      alert(err.response?.data?.detail || "Error cancelling request");
+    }
+  };
 
   const saveSosMessage = (msg) => {
     setSosMessage(msg);
@@ -135,6 +191,7 @@ export const SafetyProvider = ({ children }) => {
         await fetchMatchesForJourney(active.id);
       }
 
+      await fetchRequests();
       addActivity("Sync Complete", "Loaded user credentials and journeys from database");
     } catch (err) {
       console.error("Failed loading backend credentials, falling back to mock guest profile:", err);
@@ -167,7 +224,14 @@ export const SafetyProvider = ({ children }) => {
     }
   };
 
-  const logout = () => {
+  const logout = async () => {
+    if (isRealAuth) {
+      try {
+        await api.post('/presence/logout');
+      } catch (err) {
+        console.error("Logout notification failed:", err);
+      }
+    }
     localStorage.removeItem('access_token');
     localStorage.removeItem('user_id');
     localStorage.removeItem('user_name');
@@ -180,6 +244,14 @@ export const SafetyProvider = ({ children }) => {
     setEmergencyContacts(initialEmergencyContacts);
     setChatHistory(initialChatHistory);
     setIsRealAuth(false);
+    setIncomingRequests([]);
+    setOutgoingRequests([]);
+    if (ws) {
+      try {
+        ws.close();
+      } catch (e) {}
+      setWs(null);
+    }
     addActivity("Logged Out", "Switched back to simulated commuter dashboard");
   };
 
@@ -246,7 +318,7 @@ export const SafetyProvider = ({ children }) => {
         routeMatch: Math.round(m.compatibility_score),
         timeMatch: 100 - Math.min(100, Math.round(m.time_difference_minutes)),
         rating: m.user_2_rating || 5.0,
-        status: "Online",
+        status: m.user_2_online ? "Online" : "Offline",
         departureTime: m.time_difference_minutes ? `Diff: ${m.time_difference_minutes}m` : "Same Time",
         travelMode: m.matched_transport_modes[0] || "Train",
         from: m.shared_source ? "Shared Start" : "Nearby Start",
@@ -391,17 +463,28 @@ export const SafetyProvider = ({ children }) => {
   };
 
   // Booking Simulation
-  const requestCompanion = (companion, stages = []) => {
-    setMatchedCompanion(companion);
-    const finalStages = stages.length > 0 ? stages : [
-      { id: 1, from: companion.from || "TCET College", to: companion.to || "Destination", travelMode: companion.travelMode || "Local Train" }
-    ];
-    setActiveJourney(prev => ({
-      ...prev,
-      status: "Companion Matched",
-      stages: finalStages
-    }));
-    addActivity("Companion Matched", `Connected with ${companion.name} (${companion.routeMatch}% Match)`);
+  const requestCompanion = async (companion, stages = []) => {
+    if (isRealAuth) {
+      try {
+        await api.post('/companion-requests', { receiver_id: companion.id });
+        addActivity("Request Sent", `Companion request sent to ${companion.name}`);
+        await fetchRequests();
+      } catch (err) {
+        console.error("Failed sending companion request:", err);
+        alert(err.response?.data?.detail || "Unable to send request. Please try again.");
+      }
+    } else {
+      setMatchedCompanion(companion);
+      const finalStages = stages.length > 0 ? stages : [
+        { id: 1, from: companion.from || "TCET College", to: companion.to || "Destination", travelMode: companion.travelMode || "Local Train" }
+      ];
+      setActiveJourney(prev => ({
+        ...prev,
+        status: "Companion Matched",
+        stages: finalStages
+      }));
+      addActivity("Companion Matched (Simulated)", `Connected with ${companion.name} (${companion.routeMatch}% Match)`);
+    }
   };
 
   const startJourney = () => {
@@ -573,6 +656,118 @@ export const SafetyProvider = ({ children }) => {
     }
   }, [theme]);
 
+  // Handle presence heartbeat & WebSocket real-time channel
+  useEffect(() => {
+    let heartbeatInterval = null;
+    let wsInstance = null;
+    let reconnectTimeout = null;
+
+    const startHeartbeat = () => {
+      // Send heartbeat immediately, then every 10 seconds
+      api.post('/presence/heartbeat').catch(err => console.error("Heartbeat error:", err));
+      heartbeatInterval = setInterval(() => {
+        api.post('/presence/heartbeat').catch(err => console.error("Heartbeat error:", err));
+      }, 10000);
+    };
+
+    const connectWebSocket = () => {
+      if (!isRealAuth) return;
+      const token = localStorage.getItem('access_token');
+      if (!token) return;
+
+      // Construct WS URL from Base API URL
+      const baseApiUrl = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api/v1';
+      const wsProtocol = baseApiUrl.startsWith('https') ? 'wss://' : 'ws://';
+      const cleanHost = baseApiUrl.replace(/^https?:\/\//, '');
+      const wsUrl = `${wsProtocol}${cleanHost}/presence/ws?token=${token}`;
+
+      console.log("Connecting WebSocket to:", wsUrl);
+      wsInstance = new WebSocket(wsUrl);
+      setWs(wsInstance);
+
+      wsInstance.onopen = () => {
+        console.log("WebSocket Connection Established.");
+      };
+
+      wsInstance.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          console.log("[WS RECEIVED]", data);
+          
+          if (data.type === "presence_change") {
+            // Update companions list online status in-place
+            setCompanions(prev => prev.map(c => 
+              c.id === data.user_id 
+                ? { ...c, status: data.status === "online" ? "Online" : "Offline" } 
+                : c
+            ));
+          } 
+          else if (data.type === "companion_request") {
+            // Add incoming request
+            setIncomingRequests(prev => {
+              if (prev.some(r => r.id === data.request.id)) return prev;
+              return [data.request, ...prev];
+            });
+            addActivity("New Companion Request", `${data.request.sender_name} wants to connect with you.`);
+          } 
+          else if (data.type === "request_status_update") {
+            // Update requests lists
+            fetchRequests();
+            
+            if (data.status === "accepted") {
+              addActivity("Match Accepted", `Companion request accepted`);
+              // Find matching companion from state and set as matched
+              const compId = data.sender_id === user.user_id ? data.receiver_id : data.sender_id;
+              setCompanions(prev => {
+                const companion = prev.find(c => c.id === compId);
+                if (companion) {
+                  setMatchedCompanion(companion);
+                  setActiveJourney(prevJourney => {
+                    if (!prevJourney) return null;
+                    return { ...prevJourney, status: "Companion Matched" };
+                  });
+                }
+                return prev;
+              });
+            } else if (data.status === "rejected") {
+              addActivity("Match Rejected", `Request was rejected`);
+            }
+          }
+        } catch (e) {
+          console.error("Error parsing WS message:", e);
+        }
+      };
+
+      wsInstance.onclose = (event) => {
+        console.log(`WebSocket closed (code: ${event.code}). Attempting reconnect...`);
+        wsInstance = null;
+        setWs(null);
+        if (isRealAuth) {
+          reconnectTimeout = setTimeout(connectWebSocket, 5000);
+        }
+      };
+
+      wsInstance.onerror = (err) => {
+        console.error("WebSocket encountered error:", err);
+      };
+    };
+
+    if (isRealAuth) {
+      startHeartbeat();
+      connectWebSocket();
+      fetchRequests();
+    }
+
+    return () => {
+      if (heartbeatInterval) clearInterval(heartbeatInterval);
+      if (reconnectTimeout) clearTimeout(reconnectTimeout);
+      if (wsInstance) {
+        wsInstance.onclose = null; // Prevent reconnect on explicit teardown
+        wsInstance.close();
+      }
+    };
+  }, [isRealAuth]);
+
   // Admin Misconduct Reports State
   const [reportsSubmitted, setReportsSubmitted] = useState([]);
 
@@ -622,7 +817,13 @@ export const SafetyProvider = ({ children }) => {
       register,
       logout,
       publishJourneyAndFindMatches,
-      fetchChatHistory
+      fetchChatHistory,
+      incomingRequests,
+      outgoingRequests,
+      acceptRequest,
+      rejectRequest,
+      cancelRequest,
+      fetchRequests
     }}>
       {children}
     </SafetyContext.Provider>

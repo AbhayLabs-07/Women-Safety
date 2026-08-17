@@ -22,7 +22,15 @@ import { motion } from 'framer-motion';
 import Modal from '../components/Modal';
 
 export default function CompanionMode() {
-  const { companions, requestCompanion, matchedCompanion, publishJourneyAndFindMatches } = useSafety();
+  const { 
+    companions, 
+    requestCompanion, 
+    matchedCompanion, 
+    publishJourneyAndFindMatches,
+    incomingRequests,
+    acceptRequest,
+    rejectRequest
+  } = useSafety();
   const navigate = useNavigate();
   
   // Multi-Stage Route State
@@ -72,7 +80,9 @@ export default function CompanionMode() {
 
   // Matching algorithm: cross-reference user's stages with companion route data
   const getFilteredCompanions = () => {
-    let list = companions.map((comp, idx) => {
+    let list = companions
+      .filter(comp => comp.status === "Online")
+      .map((comp, idx) => {
       // Find matching stage indexes based on destination overlaps
       const matchedIndices = [];
       stages.forEach((stage, sIdx) => {
@@ -337,6 +347,42 @@ export default function CompanionMode() {
           {/* Right Column: Companion Matches List */}
           <div className="lg:col-span-2 space-y-4">
             
+            {/* Incoming Connection Requests Section */}
+            {incomingRequests && incomingRequests.filter(r => r.status === "pending").length > 0 && (
+              <div className="space-y-3 bg-violet-50/50 p-4 rounded-3xl border border-violet-100">
+                <h3 className="text-xs font-extrabold text-dusk-plum uppercase tracking-wider flex items-center gap-1.5 px-1">
+                  <ShieldAlert className="h-4 w-4 text-sunset-coral" />
+                  <span>Incoming Connection Requests</span>
+                </h3>
+                <div className="space-y-2.5">
+                  {incomingRequests.filter(r => r.status === "pending").map((req) => (
+                    <div key={req.id} className="bg-white border border-violet-100/85 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+                      <div>
+                        <p className="text-xs font-extrabold text-slate-700">
+                          {req.sender_name} <span className="font-semibold text-slate-400">({req.sender_id})</span>
+                        </p>
+                        <p className="text-[10px] text-slate-400 font-medium">Wants to connect as a travel companion</p>
+                      </div>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => acceptRequest(req.id)}
+                          className="rounded-full bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-1.5 text-xs font-bold shadow-sm transition-all cursor-pointer"
+                        >
+                          Accept
+                        </button>
+                        <button
+                          onClick={() => rejectRequest(req.id)}
+                          className="rounded-full border border-slate-200 hover:bg-slate-50 px-4 py-1.5 text-xs font-bold text-slate-600 transition-all cursor-pointer"
+                        >
+                          Reject
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            
             {/* Filters Bar */}
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-violet-100/70 bg-white px-4 py-3 shadow-xs">
               <div className="flex items-center gap-2">
@@ -482,9 +528,9 @@ export default function CompanionMode() {
               ) : (
                 <div className="flex flex-col items-center justify-center rounded-[24px] border border-violet-100 bg-white p-12 text-center shadow-sm">
                   <Search className="h-10 w-10 text-slate-300 mb-2 animate-bounce" />
-                  <h4 className="font-bold text-slate-700 text-sm">No Companions Found</h4>
+                  <h4 className="font-bold text-slate-700 text-sm">No Active Companions Available</h4>
                   <p className="text-xs text-slate-400 max-w-sm mt-1 font-semibold leading-relaxed">
-                    We couldn't find matches for this route layout. Try tweaking the destination filters or checking back.
+                    There are currently no matching companions online. Ensure you have published your route and check back as others come online in real-time.
                   </p>
                 </div>
               )}

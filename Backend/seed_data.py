@@ -3,8 +3,9 @@ from datetime import datetime, timezone
 import bcrypt
 from motor.motor_asyncio import AsyncIOMotorClient
 
-MONGO_URI = "mongodb://localhost:27017"
-DATABASE_NAME = "women_safety_db"
+import os
+MONGO_URI = os.getenv("MONGO_URI", "mongodb://localhost:27017")
+DATABASE_NAME = os.getenv("DATABASE_NAME", "women_safety_db")
 
 
 def hash_pwd(password: str) -> str:

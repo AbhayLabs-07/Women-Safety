@@ -19,6 +19,8 @@ class MatchResponse(BaseModel):
     user_2_id: str
     user_2_name: Optional[str] = None
     user_2_rating: Optional[float] = 5.0
+    user_2_online: Optional[bool] = False
+    user_2_last_seen: Optional[datetime] = None
     journey_1_id: str
     journey_2_id: str
     compatibility_score: float = Field(..., example=85.5)
