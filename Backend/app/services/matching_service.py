@@ -142,7 +142,10 @@ class MatchingService:
                 if companion:
                     comp_last_seen = companion.get("last_seen")
                     if companion.get("is_online", False) and comp_last_seen:
-                        if datetime.now(timezone.utc) - comp_last_seen < timedelta(seconds=30):
+                        if comp_last_seen.tzinfo is not None:
+                            comp_last_seen = comp_last_seen.astimezone(timezone.utc).replace(tzinfo=None)
+                        now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
+                        if now_naive - comp_last_seen < timedelta(seconds=30):
                             comp_online = True
 
                 # Check if match record already exists between these 2 journeys
@@ -223,7 +226,10 @@ class MatchingService:
             if companion:
                 comp_last_seen = companion.get("last_seen")
                 if companion.get("is_online", False) and comp_last_seen:
-                    if datetime.now(timezone.utc) - comp_last_seen < timedelta(seconds=30):
+                    if comp_last_seen.tzinfo is not None:
+                        comp_last_seen = comp_last_seen.astimezone(timezone.utc).replace(tzinfo=None)
+                    now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
+                    if now_naive - comp_last_seen < timedelta(seconds=30):
                         comp_online = True
 
             match_status = d.get("status", "PENDING")
