@@ -189,6 +189,9 @@ export const SafetyProvider = ({ children }) => {
         
         // Load matches
         await fetchMatchesForJourney(active.id);
+      } else {
+        // Clear mock companions when authenticated user has no active journey
+        setCompanions([]);
       }
 
       await fetchRequests();
@@ -319,6 +322,7 @@ export const SafetyProvider = ({ children }) => {
         timeMatch: 100 - Math.min(100, Math.round(m.time_difference_minutes)),
         rating: m.user_2_rating || 5.0,
         status: m.user_2_online ? "Online" : "Offline",
+        matchStatus: m.status, // Preserve match status for persistence checks
         departureTime: m.time_difference_minutes ? `Diff: ${m.time_difference_minutes}m` : "Same Time",
         travelMode: m.matched_transport_modes[0] || "Train",
         from: m.shared_source ? "Shared Start" : "Nearby Start",
@@ -328,6 +332,18 @@ export const SafetyProvider = ({ children }) => {
         matchId: m.id
       }));
       setCompanions(mappedCompanions);
+
+      // Reconstruct accepted companion match if it exists
+      const acceptedMatch = matchesRes.data.find(m => m.status === "ACCEPTED");
+      if (acceptedMatch) {
+        const comp = mappedCompanions.find(c => c.id === acceptedMatch.user_2_id);
+        if (comp) {
+          setMatchedCompanion(comp);
+          setActiveJourney(prev => prev ? { ...prev, status: "Companion Matched" } : null);
+        }
+      } else {
+        setMatchedCompanion(null);
+      }
     } catch (err) {
       console.error("Failed fetching companion matches:", err);
     }
@@ -732,6 +748,24 @@ export const SafetyProvider = ({ children }) => {
             } else if (data.status === "rejected") {
               addActivity("Match Rejected", `Request was rejected`);
             }
+          }
+          else if (data.type === "chat_message") {
+            const msg = data.message;
+            const companionName = msg.sender_name;
+            const formattedMsg = {
+              sender: msg.sender_name,
+              text: msg.content,
+              time: new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            };
+            setChatHistory(prev => {
+              const companionChat = prev[companionName] ? [...prev[companionName]] : [];
+              if (companionChat.some(m => m.text === formattedMsg.text && m.time === formattedMsg.time)) return prev;
+              return {
+                ...prev,
+                [companionName]: [...companionChat, formattedMsg]
+              };
+            });
+            addActivity("Message Received", `New text from ${companionName}`);
           }
         } catch (e) {
           console.error("Error parsing WS message:", e);

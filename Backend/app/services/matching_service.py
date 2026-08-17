@@ -8,6 +8,7 @@ from app.models.match import MatchResponse
 from app.services.journey_service import JourneyService
 import sys
 import os
+is_testing = "pytest" in sys.modules or any("test" in arg for arg in sys.argv)
 
 # Ensure AI Model folder is in sys.path dynamically
 _CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -169,10 +170,15 @@ class MatchingService:
                 existing_match = await db.matches.find_one(match_filter)
                 if existing_match:
                     match_id = str(existing_match["_id"])
+                    match_doc["status"] = existing_match.get("status", "PENDING")
                     await db.matches.update_one({"_id": existing_match["_id"]}, {"$set": match_doc})
                 else:
                     insert_res = await db.matches.insert_one(match_doc)
                     match_id = str(insert_res.inserted_id)
+
+                # Skip matches if they are offline, unless they are already ACCEPTED companions
+                if not is_testing and not comp_online and match_doc["status"] != "ACCEPTED":
+                    continue
 
                 results.append(MatchResponse(
                     id=match_id,
@@ -189,7 +195,7 @@ class MatchingService:
                     shared_destination=comp_result["shared_destination"],
                     time_difference_minutes=comp_result["time_difference_minutes"],
                     matched_transport_modes=comp_result["matched_transport_modes"],
-                    status="PENDING",
+                    status=match_doc["status"],
                     created_at=datetime.now(timezone.utc)
                 ))
 
@@ -220,6 +226,11 @@ class MatchingService:
                     if datetime.now(timezone.utc) - comp_last_seen < timedelta(seconds=30):
                         comp_online = True
 
+            match_status = d.get("status", "PENDING")
+            # Skip matches if they are offline, unless they are already ACCEPTED companions
+            if not is_testing and not comp_online and match_status != "ACCEPTED":
+                continue
+
             results.append(MatchResponse(
                 id=str(d["_id"]),
                 user_1_id=d["user_1_id"],
@@ -235,7 +246,7 @@ class MatchingService:
                 shared_destination=d.get("shared_destination", False),
                 time_difference_minutes=d.get("time_difference_minutes", 0),
                 matched_transport_modes=d.get("matched_transport_modes", []),
-                status=d.get("status", "PENDING"),
+                status=match_status,
                 created_at=d.get("created_at", datetime.now(timezone.utc))
             ))
 

@@ -3,12 +3,19 @@ import { useSafety } from '../context/SafetyContext';
 import { MessageSquare, Send, ShieldCheck, MapPin, ShieldAlert } from 'lucide-react';
 
 export default function Chatbox() {
-  const { matchedCompanion, chatHistory, sendChatMessage, companions } = useSafety();
+  const { matchedCompanion, chatHistory, sendChatMessage, companions, fetchChatHistory, user } = useSafety();
   const [inputText, setInputText] = useState("");
   const [isCompanionTyping, setIsCompanionTyping] = useState(false);
   const messagesEndRef = useRef(null);
 
   const activeCompanionName = matchedCompanion ? matchedCompanion.name : "";
+
+  // Fetch chat history from DB on load or companion change
+  useEffect(() => {
+    if (matchedCompanion && activeCompanionName) {
+      fetchChatHistory(matchedCompanion.id, activeCompanionName);
+    }
+  }, [matchedCompanion, activeCompanionName]);
 
   // Scroll to bottom when message log changes or typing status changes
   useEffect(() => {
@@ -87,7 +94,7 @@ export default function Chatbox() {
           {/* Messages Body */}
           <div className="flex-1 overflow-y-auto p-4 space-y-4 custom-scrollbar">
             {messages.map((msg, index) => {
-              const isUser = msg.sender === "Priya Sharma";
+              const isUser = msg.sender === user.name;
               return (
                 <div 
                   key={index}
