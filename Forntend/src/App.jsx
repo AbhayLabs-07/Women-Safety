@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { HashRouter as Router, Routes, Route, Outlet } from 'react-router-dom';
-import { SafetyProvider } from './context/SafetyContext';
+import { HashRouter as Router, Routes, Route, Outlet, Navigate } from 'react-router-dom';
+import { SafetyProvider, useSafety } from './context/SafetyContext';
 import Sidebar from './components/Sidebar';
 import Header from './components/Header';
 import ChatPopup from './components/ChatPopup';
@@ -13,6 +13,46 @@ import Journeys from './pages/Journeys';
 import Rating from './pages/Rating';
 import Profile from './pages/Profile';
 import EmergencyContacts from './pages/EmergencyContacts';
+
+// Protected Route Guard
+function ProtectedRoute({ children }) {
+  const { isRealAuth, authLoading } = useSafety();
+
+  if (authLoading) {
+    return (
+      <div className="flex h-screen w-screen flex-col items-center justify-center bg-blush-linen text-dusk-plum font-bold">
+        <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-dusk-plum mb-3"></div>
+        <p className="text-xs">Loading secure session...</p>
+      </div>
+    );
+  }
+
+  if (!isRealAuth) {
+    return <Navigate to="/" replace />;
+  }
+
+  return children;
+}
+
+// Public Route Guard (redirects to dashboard if already authenticated)
+function PublicRoute({ children }) {
+  const { isRealAuth, authLoading } = useSafety();
+
+  if (authLoading) {
+    return (
+      <div className="flex h-screen w-screen flex-col items-center justify-center bg-blush-linen text-dusk-plum font-bold">
+        <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-dusk-plum mb-3"></div>
+        <p className="text-xs">Loading secure session...</p>
+      </div>
+    );
+  }
+
+  if (isRealAuth) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  return children;
+}
 
 // Layout wrapper for dashboard commuter pages
 function DashboardLayout({ sidebarOpen, setSidebarOpen }) {
@@ -46,10 +86,10 @@ export default function App() {
       <Router>
         <Routes>
           {/* Onboarding Explainer Landing Page (No Sidebar/Header) */}
-          <Route path="/" element={<LandingPage />} />
+          <Route path="/" element={<PublicRoute><LandingPage /></PublicRoute>} />
           
           {/* Inner Commute Dashboard Console with Layout Wrapper */}
-          <Route element={<DashboardLayout sidebarOpen={sidebarOpen} setSidebarOpen={setSidebarOpen} />}>
+          <Route element={<ProtectedRoute><DashboardLayout sidebarOpen={sidebarOpen} setSidebarOpen={setSidebarOpen} /></ProtectedRoute>}>
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/companion-mode" element={<CompanionMode />} />
             <Route path="/chat" element={<Chatbox />} />

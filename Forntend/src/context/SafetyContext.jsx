@@ -51,6 +51,7 @@ export const SafetyProvider = ({ children }) => {
   const [journeys, setJourneys] = useState(initialJourneys);
   const [recentActivity, setRecentActivity] = useState(initialRecentActivity);
   const [isRealAuth, setIsRealAuth] = useState(false);
+  const [authLoading, setAuthLoading] = useState(!!localStorage.getItem('access_token'));
   const [incomingRequests, setIncomingRequests] = useState([]);
   const [outgoingRequests, setOutgoingRequests] = useState([]);
   const [ws, setWs] = useState(null);
@@ -129,6 +130,7 @@ export const SafetyProvider = ({ children }) => {
 
   // Load Real Data from Backend
   const loadBackendData = async () => {
+    setAuthLoading(true);
     try {
       // 1. Profile me check
       const profileRes = await api.get('/auth/me');
@@ -198,7 +200,9 @@ export const SafetyProvider = ({ children }) => {
       addActivity("Sync Complete", "Loaded user credentials and journeys from database");
     } catch (err) {
       console.error("Failed loading backend credentials, falling back to mock guest profile:", err);
-      logout();
+      await logout();
+    } finally {
+      setAuthLoading(false);
     }
   };
 
@@ -247,6 +251,7 @@ export const SafetyProvider = ({ children }) => {
     setEmergencyContacts(initialEmergencyContacts);
     setChatHistory(initialChatHistory);
     setIsRealAuth(false);
+    setAuthLoading(false);
     setIncomingRequests([]);
     setOutgoingRequests([]);
     if (ws) {
@@ -821,6 +826,8 @@ export const SafetyProvider = ({ children }) => {
 
   return (
     <SafetyContext.Provider value={{
+      isRealAuth,
+      authLoading,
       user,
       companions,
       matchedCompanion,

@@ -4,7 +4,7 @@ import { useSafety } from '../context/SafetyContext';
 import { useNavigate } from 'react-router-dom';
 
 export default function Header({ onMenuClick }) {
-  const { user, sosActivated, recentActivity } = useSafety();
+  const { user, sosActivated, recentActivity, logout } = useSafety();
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const navigate = useNavigate();
@@ -27,7 +27,7 @@ export default function Header({ onMenuClick }) {
   }, []);
 
   const handleLogout = () => {
-    alert("This is a frontend demonstration. In a real system, you would be securely logged out.");
+    logout();
     navigate('/');
   };
 
