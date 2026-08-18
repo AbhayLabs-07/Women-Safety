@@ -89,6 +89,23 @@ def calculate_ai_compatibility(journey_a_dict: dict, journey_b_dict: dict) -> di
         if not matched_modes and compatibility_score > 0:
             matched_modes = ["Other"]
 
+        # Structured compatibility logging
+        import json
+        print("\n" + "="*50)
+        print("[COMPATIBILITY MODEL]")
+        print(f"Candidate: {journey_b_dict.get('user_id', 'Unknown')}")
+        print("Features:")
+        print(f"  Origin A: {j_a['stages'][0]['origin']} -> Destination A: {j_a['stages'][0]['destination']}")
+        print(f"  Origin B: {j_b['stages'][0]['origin']} -> Destination B: {j_b['stages'][0]['destination']}")
+        print(f"  Departure A: {j_a['stages'][0]['departure_time']} -> Departure B: {j_b['stages'][0]['departure_time']}")
+        print(f"  Time Difference: {time_diff} minutes")
+        print(f"Model: Random Forest & Deterministic western line station order mapping")
+        print(f"Prediction: {res.get('label', 'Unavailable')}")
+        print(f"Compatibility Score: {compatibility_score}")
+        print(f"Threshold: 30.0")
+        print(f"Compatible: {str(compatibility_score >= 30.0).lower()}")
+        print("="*50 + "\n")
+
         return {
             "compatibility_score": compatibility_score,
             "shared_source": shared_src,
