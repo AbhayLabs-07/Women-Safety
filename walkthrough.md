@@ -11,9 +11,9 @@ We have successfully migrated the frontend live tracking system from Leaflet to 
 - Implemented a custom SVG marker with a white border and rose translucent circle to represent the live location dot with the exact premium style.
 - Set up auto-panning and zoom controls.
 
-### 2. Graceful Missing Key Handling
-- Updated [LiveTracking.jsx](file:///c:/Users/Abhay%20D%20Vishwakarma/Desktop/FSD/Forntend/src/pages/LiveTracking.jsx) to prevent injecting the Google Maps script if the key is missing or blank, avoiding console errors.
-- Displayed a premium UI notice inside the map container notifying the developer to configure `VITE_GOOGLE_MAPS_API_KEY` in their `.env` file.
+### 2. Graceful Missing Key Handling & Developer Mode Fallback
+- Updated [LiveTracking.jsx](file:///c:/Users/Abhay%20D%20Vishwakarma/Desktop/FSD/Forntend/src/pages/LiveTracking.jsx) so that if no `VITE_GOOGLE_MAPS_API_KEY` is configured in the environment, it omits the `key` parameter from the Google Maps JavaScript API script request URL (`https://maps.googleapis.com/maps/api/js`).
+- This allows Google Maps to successfully load and render in developer/evaluation mode when the key is missing, rather than triggering a blocking warning overlay or throwing unhandled script console errors.
 
 ### 3. Non-Blocking GPS Updates with Retry Fallbacks
 - Added a separate `gpsError` state that displays a non-blocking warning banner instead of a full-screen "Authorization Failure" crash overlay.
