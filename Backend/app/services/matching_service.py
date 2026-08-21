@@ -140,6 +140,28 @@ class MatchingService:
         # 2. Fetch other users' active journeys
         other_journeys = await JourneyService.list_active_journeys(exclude_user_id=user_id)
 
+        # Optimize DB access by bulk fetching companion users and existing matches
+        other_user_ids = list(set([doc["user_id"] for doc in other_journeys]))
+        users_list = []
+        if other_user_ids:
+            users_cursor = db.users.find({"user_id": {"$in": other_user_ids}})
+            users_list = await users_cursor.to_list(length=len(other_user_ids) + 5)
+        users_dict = {u["user_id"]: u for u in users_list}
+
+        other_journey_ids = [str(doc["_id"]) for doc in other_journeys]
+        matches_dict = {}
+        if other_journey_ids:
+            matches_cursor = db.matches.find({
+                "$or": [
+                    {"journey_1_id": journey_id, "journey_2_id": {"$in": other_journey_ids}},
+                    {"journey_2_id": journey_id, "journey_1_id": {"$in": other_journey_ids}}
+                ]
+            })
+            matches_list = await matches_cursor.to_list(length=len(other_journey_ids) * 2 + 5)
+            for m in matches_list:
+                key = tuple(sorted([m["journey_1_id"], m["journey_2_id"]]))
+                matches_dict[key] = m
+
         results: List[MatchResponse] = []
 
         for other_doc in other_journeys:
@@ -151,8 +173,8 @@ class MatchingService:
 
             # Store match if compatibility is meaningful (e.g. >= 30%)
             if comp_result["compatibility_score"] >= 30.0:
-                # Fetch companion info
-                companion = await db.users.find_one({"user_id": other_user_id})
+                # Fetch companion info (optimized: bulk dict lookup)
+                companion = users_dict.get(other_user_id)
                 companion_name = companion.get("name", "Companion User") if companion else "Companion User"
                 companion_rating = companion.get("average_rating", 5.0) if companion else 5.0
                 comp_online = False
@@ -172,13 +194,9 @@ class MatchingService:
                             if now_naive - comp_last_seen < timedelta(seconds=30):
                                 comp_online = True
 
-                # Check if match record already exists between these 2 journeys
-                match_filter = {
-                    "$or": [
-                        {"journey_1_id": journey_id, "journey_2_id": other_journey_id},
-                        {"journey_1_id": other_journey_id, "journey_2_id": journey_id}
-                    ]
-                }
+                # Check if match record already exists (optimized: bulk dict lookup)
+                key = tuple(sorted([journey_id, other_journey_id]))
+                existing_match = matches_dict.get(key)
 
                 match_doc = {
                     "user_1_id": user_id,
@@ -194,7 +212,6 @@ class MatchingService:
                     "created_at": datetime.now(timezone.utc)
                 }
 
-                existing_match = await db.matches.find_one(match_filter)
                 if existing_match:
                     match_id = str(existing_match["_id"])
                     match_doc["status"] = existing_match.get("status", "PENDING")

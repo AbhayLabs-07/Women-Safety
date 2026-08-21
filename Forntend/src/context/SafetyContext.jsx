@@ -57,6 +57,14 @@ export const SafetyProvider = ({ children }) => {
   const [incomingRequests, setIncomingRequests] = useState([]);
   const [outgoingRequests, setOutgoingRequests] = useState([]);
   const [ws, setWs] = useState(null);
+  const [notification, setNotification] = useState(null);
+
+  const showToast = (type, message, title = "") => {
+    setNotification({ type, message, title });
+    setTimeout(() => {
+      setNotification(null);
+    }, 5000);
+  };
 
   const fetchRequests = async () => {
     if (!localStorage.getItem('access_token')) return;
@@ -85,7 +93,7 @@ export const SafetyProvider = ({ children }) => {
       }
     } catch (err) {
       console.error("Failed accepting request:", err);
-      alert(err.response?.data?.detail || "Error accepting request");
+      showToast("error", "Unable to accept request. Please try again.", "Error");
     }
   };
 
@@ -96,7 +104,7 @@ export const SafetyProvider = ({ children }) => {
       await fetchRequests();
     } catch (err) {
       console.error("Failed rejecting request:", err);
-      alert(err.response?.data?.detail || "Error rejecting request");
+      showToast("error", "Unable to reject request. Please try again.", "Error");
     }
   };
 
@@ -107,7 +115,7 @@ export const SafetyProvider = ({ children }) => {
       await fetchRequests();
     } catch (err) {
       console.error("Failed cancelling request:", err);
-      alert(err.response?.data?.detail || "Error cancelling request");
+      showToast("error", "Unable to cancel request. Please try again.", "Error");
     }
   };
 
@@ -209,7 +217,7 @@ export const SafetyProvider = ({ children }) => {
         await logout();
       } else {
         console.warn("Temporary network or server error encountered.");
-        alert("Unable to load your data. Please check your network connection and try again.");
+        showToast("error", "Unable to load your data. Please check your network connection and try again.", "Network Error");
       }
     } finally {
       setAuthLoading(false);
@@ -503,12 +511,21 @@ export const SafetyProvider = ({ children }) => {
   const requestCompanion = async (companion, stages = []) => {
     if (isRealAuth) {
       try {
-        await api.post('/companion-requests', { receiver_id: companion.id });
-        addActivity("Request Sent", `Companion request sent to ${companion.name}`);
+        const res = await api.post('/companion-requests', { receiver_id: companion.id });
+        if (res.data.status === "accepted") {
+          showToast("success", "You are connected with this companion.", "Connected");
+          setMatchedCompanion(companion);
+          setActiveJourney(prev => prev ? { ...prev, status: "Companion Matched" } : null);
+        } else if (res.data.status === "pending") {
+          showToast("info", "Travel request already sent. The companion has not responded yet.", "Request Pending");
+        } else {
+          showToast("success", `Travel request sent to ${companion.name}`, "Request Sent");
+        }
+        addActivity("Request Sent", `Travel request sent to ${companion.name}`);
         await fetchRequests();
       } catch (err) {
         console.error("Failed sending companion request:", err);
-        alert(err.response?.data?.detail || "Unable to send request. Please try again.");
+        showToast("error", "Unable to send the travel request. Please try again.", "Error");
       }
     } else {
       setMatchedCompanion(companion);
@@ -945,6 +962,10 @@ export const SafetyProvider = ({ children }) => {
       logout,
       publishJourneyAndFindMatches,
       fetchChatHistory,
+      ws,
+      notification,
+      setNotification,
+      showToast,
       incomingRequests,
       outgoingRequests,
       acceptRequest,

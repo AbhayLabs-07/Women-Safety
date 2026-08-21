@@ -24,10 +24,10 @@ export default function ChatPopup() {
     }
   }, [chatHistory, activeCompanionName, isCompanionTyping, chatState]);
 
-  // Auto-open to icon when companion is first matched
+  // Auto-open to maximized when companion is first matched
   useEffect(() => {
     if (matchedCompanion) {
-      setChatState("icon");
+      setChatState("maximized");
     }
   }, [matchedCompanion]);
 

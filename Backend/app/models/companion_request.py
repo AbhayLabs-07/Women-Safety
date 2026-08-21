@@ -17,3 +17,6 @@ class CompanionRequestResponse(BaseModel):
     status: str
     created_at: datetime
     updated_at: datetime
+    sender_source: Optional[str] = None
+    sender_destination: Optional[str] = None
+    sender_departure_time: Optional[str] = None

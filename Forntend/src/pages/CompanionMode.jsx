@@ -29,7 +29,8 @@ export default function CompanionMode() {
     publishJourneyAndFindMatches,
     incomingRequests,
     acceptRequest,
-    rejectRequest
+    rejectRequest,
+    outgoingRequests
   } = useSafety();
   const navigate = useNavigate();
   
@@ -352,7 +353,7 @@ export default function CompanionMode() {
               <div className="space-y-3 bg-violet-50/50 p-4 rounded-3xl border border-violet-100">
                 <h3 className="text-xs font-extrabold text-dusk-plum uppercase tracking-wider flex items-center gap-1.5 px-1">
                   <ShieldAlert className="h-4 w-4 text-sunset-coral" />
-                  <span>Incoming Connection Requests</span>
+                  <span>Incoming Travel Requests</span>
                 </h3>
                 <div className="space-y-2.5">
                   {incomingRequests.filter(r => r.status === "pending").map((req) => (
@@ -362,6 +363,11 @@ export default function CompanionMode() {
                           {req.sender_name} <span className="font-semibold text-slate-400">({req.sender_id})</span>
                         </p>
                         <p className="text-[10px] text-slate-400 font-medium">Wants to connect as a travel companion</p>
+                        {req.sender_source && req.sender_destination && (
+                          <p className="text-[10px] text-dusk-plum font-semibold mt-1">
+                            Route: {req.sender_source} ➔ {req.sender_destination} {req.sender_departure_time ? `(Departs: ${req.sender_departure_time})` : ''}
+                          </p>
+                        )}
                       </div>
                       <div className="flex gap-2">
                         <button
@@ -451,24 +457,23 @@ export default function CompanionMode() {
                             <h4 className="font-extrabold text-slate-800 text-xs uppercase tracking-wide truncate">
                               {isAccepted ? comp.name : comp.anonAlias}
                             </h4>
-                            
-                            {isAccepted ? (
+                                                     {isAccepted ? (
                               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[9px] font-extrabold text-emerald-800 border border-emerald-200">
-                                Match Accepted!
+                                Connected!
                               </span>
                             ) : (
                               <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[9px] font-bold text-amber-700 border border-amber-200/60">
-                                Protected Identity
+                                Identity & Route Protected
                               </span>
                             )}
                           </div>
-
+ 
                           {/* Details: Anonymized until accepted */}
                           <div className="flex flex-wrap gap-x-3 gap-y-1 items-center mt-1 text-[10px] font-bold text-slate-400 font-mono">
                             {isAccepted ? (
                               <span>{comp.institution} · ID: {comp.institutionId}</span>
                             ) : (
-                              <span className="text-slate-400">Verified Network · ID: Hidden</span>
+                              <span className="text-slate-400">Verified Network · ID: Hidden (Send Travel Request to view)</span>
                             )}
                             <span className="flex items-center gap-0.5 text-amber-trust">
                               <Star className="h-3 w-3 fill-amber-trust text-amber-trust" />
@@ -510,12 +515,18 @@ export default function CompanionMode() {
                               >
                                 View Details
                               </button>
-                              <button
-                                onClick={() => handleRequest(comp)}
-                                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1 rounded-full bg-dusk-plum hover:bg-brand-600 text-white px-4 py-2 text-xs font-bold shadow-sm transition-all cursor-pointer"
-                              >
-                                {showRequestToast ? <span>Connecting...</span> : <span>Request Match</span>}
-                              </button>
+                              {outgoingRequests.some(r => r.receiver_id === comp.id && r.status === "pending") ? (
+                                <span className="rounded-full bg-amber-50 text-amber-700 border border-amber-200 px-4 py-2 text-xs font-extrabold flex items-center justify-center">
+                                  Request Pending
+                                </span>
+                              ) : (
+                                <button
+                                  onClick={() => handleRequest(comp)}
+                                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1 rounded-full bg-dusk-plum hover:bg-brand-600 text-white px-4 py-2 text-xs font-bold shadow-sm transition-all cursor-pointer"
+                                >
+                                  {showRequestToast ? <span>Sending...</span> : <span>Send Travel Request</span>}
+                                </button>
+                              )}
                             </>
                           )}
                         </div>
@@ -546,7 +557,7 @@ export default function CompanionMode() {
         <Modal 
           isOpen={!!selectedCompanion} 
           onClose={() => setSelectedCompanion(null)}
-          title={matchedCompanion?.id === selectedCompanion.id ? "Authenticated Companion Profile" : "Protected Companion Overview"}
+          title={matchedCompanion?.id === selectedCompanion.id ? "Connected Companion Profile" : "Protected Companion Overview"}
         >
           <div className="space-y-4">
             
@@ -572,7 +583,7 @@ export default function CompanionMode() {
                   <ShieldCheck className="h-4.5 w-4.5 text-meadow-green" />
                 </h3>
                 <p className="text-xs text-slate-400 font-bold uppercase tracking-wider mt-0.5">
-                  {matchedCompanion?.id === selectedCompanion.id ? `${selectedCompanion.institution} · Verified Student` : 'Institutional Access: Hidden until Authenticated'}
+                  {matchedCompanion?.id === selectedCompanion.id ? `${selectedCompanion.institution} · Verified Student` : 'Institutional Access: Hidden until Connected'}
                 </p>
                 <div className="flex items-center gap-1 mt-1 text-xs text-slate-500 font-semibold">
                   <span className="flex items-center gap-0.5 text-amber-trust">
@@ -587,14 +598,14 @@ export default function CompanionMode() {
               <div>
                 <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest leading-none">Institution & ID</p>
                 <p className="text-xs font-bold text-slate-700 mt-1.5 font-mono">
-                  {matchedCompanion?.id === selectedCompanion.id ? `${selectedCompanion.institution} (ID: ${selectedCompanion.institutionId})` : 'Hidden (click Authenticate to reveal)'}
+                  {matchedCompanion?.id === selectedCompanion.id ? `${selectedCompanion.institution} (ID: ${selectedCompanion.institutionId})` : 'Hidden (click Send Travel Request to reveal)'}
                 </p>
               </div>
 
               <div>
                 <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest leading-none">Institutional Access Status</p>
                 <p className="text-xs font-bold text-slate-700 mt-1.5 font-mono">
-                  {matchedCompanion?.id === selectedCompanion.id ? `Verified Access Granted · ${selectedCompanion.institution}` : 'Protected until Authenticated'}
+                  {matchedCompanion?.id === selectedCompanion.id ? `Verified Access Granted · ${selectedCompanion.institution}` : 'Protected until Connected'}
                 </p>
               </div>
 
@@ -620,26 +631,27 @@ export default function CompanionMode() {
 
             <div className="flex gap-2.5 pt-4">
               {matchedCompanion?.id === selectedCompanion.id ? (
-                <button
-                  onClick={() => {
-                    setSelectedCompanion(null);
-                    navigate('/chat');
-                  }}
-                  className="flex-1 rounded-full bg-dusk-plum hover:bg-brand-600 text-white py-2.5 text-xs font-bold shadow-md transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <MessageSquare className="h-4 w-4 text-sunset-coral" />
-                  <span>Chat with Companion</span>
-                </button>
+                <span className="flex-1 text-center py-2.5 text-xs font-extrabold text-emerald-700 bg-emerald-50 rounded-full border border-emerald-200">
+                  Connected
+                </span>
               ) : (
-                <button
-                  onClick={() => {
-                    handleRequest(selectedCompanion);
-                    setSelectedCompanion(null);
-                  }}
-                  className="flex-1 rounded-full bg-dusk-plum hover:bg-brand-600 text-white py-2.5 text-xs font-bold shadow-md transition-colors cursor-pointer"
-                >
-                  Authenticate & Connect
-                </button>
+                <>
+                  {outgoingRequests.some(r => r.receiver_id === selectedCompanion.id && r.status === "pending") ? (
+                    <span className="flex-1 text-center py-2.5 text-xs font-extrabold text-amber-700 bg-amber-50 rounded-full border border-amber-200">
+                      Request Pending
+                    </span>
+                  ) : (
+                    <button
+                      onClick={() => {
+                        handleRequest(selectedCompanion);
+                        setSelectedCompanion(null);
+                      }}
+                      className="flex-1 rounded-full bg-dusk-plum hover:bg-brand-600 text-white py-2.5 text-xs font-bold shadow-md transition-colors cursor-pointer"
+                    >
+                      Send Travel Request
+                    </button>
+                  )}
+                </>
               )}
               <button
                 onClick={() => setSelectedCompanion(null)}

@@ -4,7 +4,7 @@ import { useSafety } from '../context/SafetyContext';
 import { useNavigate } from 'react-router-dom';
 
 export default function Header({ onMenuClick }) {
-  const { user, sosActivated, recentActivity, logout } = useSafety();
+  const { user, sosActivated, recentActivity, logout, notification, setNotification } = useSafety();
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const navigate = useNavigate();
@@ -34,7 +34,8 @@ export default function Header({ onMenuClick }) {
   const alerts = recentActivity.slice(0, 4);
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 w-full items-center justify-between border-b border-violet-100 bg-white/80 px-6 backdrop-blur-md">
+    <>
+      <header className="sticky top-0 z-30 flex h-16 w-full items-center justify-between border-b border-violet-100 bg-white/80 px-6 backdrop-blur-md">
       
       {/* Welcome & Verified Section (Left) */}
       <div className="flex items-center gap-4">
@@ -185,6 +186,27 @@ export default function Header({ onMenuClick }) {
 
       </div>
     </header>
-  );
+
+    {/* Premium Toast Notification Banner */}
+    {notification && (
+      <div className={`fixed top-4 left-1/2 -translate-x-1/2 z-50 flex max-w-sm w-11/12 sm:w-full items-center gap-3 rounded-2xl border p-4 shadow-xl transition-all duration-300 ${
+        notification.type === 'error'
+          ? 'bg-rose-50 border-rose-100 text-rose-800 shadow-rose-100/50'
+          : (notification.type === 'success' ? 'bg-emerald-50 border-emerald-100 text-emerald-800 shadow-emerald-100/50' : 'bg-sky-50 border-sky-100 text-sky-800 shadow-sky-100/50')
+      }`}>
+        <div className="flex-1 min-w-0">
+          {notification.title && <p className="font-extrabold text-xs uppercase tracking-wide leading-none">{notification.title}</p>}
+          <p className="text-xs font-semibold mt-1 leading-snug">{notification.message}</p>
+        </div>
+        <button 
+          onClick={() => setNotification(null)} 
+          className="text-slate-400 hover:text-slate-600 font-bold text-sm p-1 ml-auto cursor-pointer"
+        >
+          ✕
+        </button>
+      </div>
+    )}
+  </>
+);
 }
 
