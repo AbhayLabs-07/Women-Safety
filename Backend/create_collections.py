@@ -11,7 +11,9 @@ ALL_COLLECTIONS = [
     "matches",
     "messages",
     "sos_events",
-    "ratings"
+    "ratings",
+    "live_tracking_sessions",
+    "tracking_tokens"
 ]
 
 async def create_all_collections():
@@ -29,9 +31,9 @@ async def create_all_collections():
         for col_name in ALL_COLLECTIONS:
             if col_name not in existing_collections:
                 await db.create_collection(col_name)
-                print(f"  ✓ Created collection: '{col_name}'")
+                print(f"  [Created] collection: '{col_name}'")
             else:
-                print(f"  ✓ Collection already exists: '{col_name}'")
+                print(f"  [Exists] collection: '{col_name}'")
 
         print(f"\nSetting up indexes for '{db_name}'...")
         await db.users.create_index("user_id", unique=True)
@@ -41,13 +43,23 @@ async def create_all_collections():
         await db.messages.create_index([("sender_id", 1), ("receiver_id", 1), ("timestamp", 1)])
         await db.sos_events.create_index([("user_id", 1), ("status", 1)])
         await db.ratings.create_index([("companion_id", 1)])
-        print(f"  ✓ All indexes setup for '{db_name}'.")
+        
+        await db.live_tracking_sessions.create_index("session_id", unique=True)
+        await db.live_tracking_sessions.create_index([("user_id", 1), ("status", 1)])
+        await db.live_tracking_sessions.create_index("companion_id")
+        await db.live_tracking_sessions.create_index("last_location_at")
+
+        await db.tracking_tokens.create_index("token", unique=True)
+        await db.tracking_tokens.create_index("expires_at", expireAfterSeconds=0)
+        await db.tracking_tokens.create_index([("session_id", 1), ("token", 1)])
+
+        print(f"  [Setup] All indexes setup for '{db_name}'.")
 
         updated_collections = await db.list_collection_names()
         print(f"\nFinal collections summary for '{db_name}':")
         for name in sorted(updated_collections):
             count = await db[name].count_documents({})
-            print(f"   📂 {name} ({count} documents)")
+            print(f"   [Coll] {name} ({count} documents)")
 
     client.close()
 

@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.database.mongo import connect_to_mongo, close_mongo_connection
-from app.routes import auth, journeys, matches, chat, sos, ratings, admin, debug, presence, requests
+from app.routes import auth, journeys, matches, chat, sos, ratings, admin, debug, presence, requests, tracking
 
 
 import asyncio
@@ -62,6 +62,7 @@ app.include_router(admin.router, prefix=api_prefix)
 app.include_router(debug.router, prefix=api_prefix)
 app.include_router(presence.router, prefix=api_prefix)
 app.include_router(requests.router, prefix=api_prefix)
+app.include_router(tracking.router, prefix=api_prefix)
 
 
 @app.get("/", summary="Platform Root")

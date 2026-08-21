@@ -66,6 +66,17 @@ async def connect_to_mongo():
     await database.emergency_contacts.create_index([("user_id", 1)])
     await database.ratings.create_index([("companion_id", 1)])
     
+    # Live location tracking indexes
+    await database.live_tracking_sessions.create_index("session_id", unique=True)
+    await database.live_tracking_sessions.create_index([("user_id", 1), ("status", 1)])
+    await database.live_tracking_sessions.create_index("companion_id")
+    await database.live_tracking_sessions.create_index("last_location_at")
+
+    # Temporary short-lived tracking token indexes (with TTL for expiry)
+    await database.tracking_tokens.create_index("token", unique=True)
+    await database.tracking_tokens.create_index("expires_at", expireAfterSeconds=0)
+    await database.tracking_tokens.create_index([("session_id", 1), ("token", 1)])
+
     logger.info("MongoDB connection established and indexes created.")
 
 

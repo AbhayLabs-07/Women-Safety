@@ -97,7 +97,18 @@ except FileNotFoundError:
 _MODEL_PATH  = os.path.join(_BASE_DIR, 'models', 'best_match_model.pkl')
 _SCHEMA_PATH = os.path.join(_BASE_DIR, 'inference_schema.json')
 
-model = joblib.load(_MODEL_PATH) if os.path.exists(_MODEL_PATH) else None
+model = None
+
+def load_ml_model():
+    global model
+    if model is None:
+        if os.path.exists(_MODEL_PATH):
+            try:
+                model = joblib.load(_MODEL_PATH)
+            except Exception as e:
+                # Fail safely if model cannot be loaded
+                model = None
+    return model
 
 with open(_SCHEMA_PATH, 'r') as _f:
     _schema = json.load(_f)

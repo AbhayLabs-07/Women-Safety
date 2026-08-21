@@ -13,6 +13,7 @@ import Journeys from './pages/Journeys';
 import Rating from './pages/Rating';
 import Profile from './pages/Profile';
 import EmergencyContacts from './pages/EmergencyContacts';
+import LiveTracking from './pages/LiveTracking';
 
 // Protected Route Guard
 function ProtectedRoute({ children }) {
@@ -98,6 +99,7 @@ export default function App() {
             <Route path="/rating" element={<Rating />} />
             <Route path="/profile" element={<Profile />} />
             <Route path="/contacts" element={<EmergencyContacts />} />
+            <Route path="/track/:sessionId" element={<LiveTracking />} />
           </Route>
         </Routes>
       </Router>

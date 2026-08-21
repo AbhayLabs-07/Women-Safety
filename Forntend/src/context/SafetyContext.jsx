@@ -197,6 +197,7 @@ export const SafetyProvider = ({ children }) => {
       }
 
       await fetchRequests();
+      await recoverActiveSession();
       addActivity("Sync Complete", "Loaded user credentials and journeys from database");
     } catch (err) {
       console.error("Failed loading backend credentials, falling back to mock guest profile:", err);
@@ -246,6 +247,9 @@ export const SafetyProvider = ({ children }) => {
     setCompanions(initialCompanions);
     setMatchedCompanion(null);
     setActiveJourney(null);
+    setActiveTrackingSession(null);
+    setTrackingRole(null);
+    setIsSharingLocation(false);
     setSosActivated(false);
     setJourneys(initialJourneys);
     setEmergencyContacts(initialEmergencyContacts);
@@ -824,6 +828,76 @@ export const SafetyProvider = ({ children }) => {
     addActivity("Report Submitted", `Misconduct report filed for ${companionName} (${reason})`);
   };
 
+  // Live location tracking states
+  const [activeTrackingSession, setActiveTrackingSession] = useState(null);
+  const [trackingRole, setTrackingRole] = useState(null); // 'owner' or 'companion'
+  const [isSharingLocation, setIsSharingLocation] = useState(false);
+
+  const recoverActiveSession = async () => {
+    if (!localStorage.getItem('access_token')) return null;
+    try {
+      const res = await api.get('/tracking/active');
+      if (res.data) {
+        setActiveTrackingSession(res.data);
+        const currentUserId = localStorage.getItem('user_id');
+        if (res.data.user_id === currentUserId) {
+          setTrackingRole('owner');
+        } else {
+          setTrackingRole('companion');
+        }
+        return res.data;
+      } else {
+        setActiveTrackingSession(null);
+        setTrackingRole(null);
+        return null;
+      }
+    } catch (err) {
+      console.error("Failed to recover active tracking session:", err);
+      return null;
+    }
+  };
+
+  const startTrackingSession = async (companionId, journeyId, destination) => {
+    try {
+      const res = await api.post('/tracking/start', {
+        companion_id: companionId,
+        journey_id: journeyId,
+        destination: destination
+      });
+      setActiveTrackingSession(res.data);
+      setTrackingRole('owner');
+      addActivity("Live Location Sharing Initialized", `Journey path set for destination: ${destination}`);
+      return res.data;
+    } catch (err) {
+      console.error("Failed to start tracking session:", err);
+      throw err;
+    }
+  };
+
+  const stopTrackingSession = async (sessionId) => {
+    try {
+      const res = await api.post(`/tracking/${sessionId}/stop`);
+      setActiveTrackingSession(null);
+      setTrackingRole(null);
+      setIsSharingLocation(false);
+      addActivity("Live Location Sharing Stopped", "Sharing session terminated successfully");
+      return res.data;
+    } catch (err) {
+      console.error("Failed to stop tracking session:", err);
+      throw err;
+    }
+  };
+
+  const generateTrackingToken = async (sessionId) => {
+    try {
+      const res = await api.post(`/tracking/${sessionId}/token`);
+      return res.data; // { tracking_token, expires_at }
+    } catch (err) {
+      console.error("Failed to generate tracking token:", err);
+      throw err;
+    }
+  };
+
   return (
     <SafetyContext.Provider value={{
       isRealAuth,
@@ -866,7 +940,17 @@ export const SafetyProvider = ({ children }) => {
       acceptRequest,
       rejectRequest,
       cancelRequest,
-      fetchRequests
+      fetchRequests,
+      activeTrackingSession,
+      setActiveTrackingSession,
+      trackingRole,
+      setTrackingRole,
+      isSharingLocation,
+      setIsSharingLocation,
+      startTrackingSession,
+      stopTrackingSession,
+      generateTrackingToken,
+      recoverActiveSession
     }}>
       {children}
     </SafetyContext.Provider>

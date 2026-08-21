@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     # CORS Settings
     CORS_ORIGINS: str = ""
 
+    # Live Location Tracking Settings
+    TRACKING_MAX_DURATION_HOURS: int = 12
+
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     @model_validator(mode="after")

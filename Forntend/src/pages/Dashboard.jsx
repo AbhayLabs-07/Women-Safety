@@ -57,7 +57,10 @@ export default function Dashboard() {
     matchedCompanion,
     activeJourney,
     completeJourneyWithRating,
-    publishJourneyAndFindMatches
+    publishJourneyAndFindMatches,
+    activeTrackingSession,
+    startTrackingSession,
+    user
   } = useSafety();
   const navigate = useNavigate();
 
@@ -167,6 +170,20 @@ export default function Dashboard() {
     setShowCompletionModal(false);
     setSearched(false);
     navigate('/rating');
+  };
+
+  const handleStartLiveJourney = async () => {
+    if (!matchedCompanion || !activeJourney) return;
+    try {
+      const session = await startTrackingSession(
+        matchedCompanion.id,
+        activeJourney.id,
+        activeJourney.to || matchedCompanion.to
+      );
+      navigate(`/track/${session.session_id}`);
+    } catch (err) {
+      alert("Failed to initialize live journey: " + (err.response?.data?.detail || err.message));
+    }
   };
 
   const filteredCompanions = getFilteredCompanions();
@@ -293,6 +310,49 @@ export default function Dashboard() {
                     </p>
                   </div>
                 ))}
+              </div>
+            </div>
+
+            {/* Live Location Sharing Section */}
+            <div className="bg-slate-50 border border-violet-100 p-5 rounded-2xl space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-extrabold text-slate-700 uppercase tracking-wide">Live Location Tracking</span>
+                {activeTrackingSession && activeTrackingSession.status === "ACTIVE" ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-[10px] font-extrabold text-emerald-800 border border-emerald-200 animate-pulse">
+                    <span className="h-2 w-2 rounded-full bg-meadow-green"></span>
+                    LIVE SHARING ACTIVE
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-[10px] font-bold text-slate-500 border border-slate-200">
+                    SHARING INACTIVE
+                  </span>
+                )}
+              </div>
+              
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <p className="text-xs text-slate-500 font-medium leading-relaxed max-w-md">
+                  {activeTrackingSession && activeTrackingSession.status === "ACTIVE"
+                    ? (activeTrackingSession.user_id === user?.user_id 
+                        ? "Sharing is active. Your companion can follow your journey in real time on a live map."
+                        : "Your travel companion has started location sharing. Open the map to track their commute.")
+                    : "Start live location tracking so your matched companion can monitor your commute route in real time."
+                  }
+                </p>
+                {activeTrackingSession && activeTrackingSession.status === "ACTIVE" ? (
+                  <button
+                    onClick={() => navigate(`/track/${activeTrackingSession.session_id}`)}
+                    className="w-full sm:w-auto rounded-full bg-dusk-plum hover:bg-brand-600 text-white px-5 py-2.5 text-xs font-bold shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <span>{activeTrackingSession.user_id === user?.user_id ? "View Location Map" : "Track Companion Live"}</span>
+                  </button>
+                ) : (
+                  <button
+                    onClick={handleStartLiveJourney}
+                    className="w-full sm:w-auto rounded-full bg-sunset-coral hover:bg-rose-500 text-white px-5 py-2.5 text-xs font-bold shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <span>Start Live Journey</span>
+                  </button>
+                )}
               </div>
             </div>
 
