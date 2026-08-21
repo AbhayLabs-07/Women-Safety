@@ -29,6 +29,7 @@ export default function LiveTracking() {
 
   const [session, setSession] = useState(null);
   const [error, setError] = useState(null);
+  const [gpsError, setGpsError] = useState(null);
   const [loading, setLoading] = useState(true);
   
   // Consent and sharing states
@@ -40,6 +41,9 @@ export default function LiveTracking() {
   const [location, setLocation] = useState(null); // {latitude, longitude, accuracy, timestamp, speed, heading}
   const [lastUpdated, setLastUpdated] = useState(null); // Date object
   const [secondsAgo, setSecondsAgo] = useState(0);
+
+  // Google Maps load state
+  const [mapsLoaded, setMapsLoaded] = useState(false);
 
   // References
   const mapRef = useRef(null);
@@ -101,68 +105,146 @@ export default function LiveTracking() {
   // Determine user role
   const isOwner = session && session.user_id === user?.user_id;
 
-  // Initialize Leaflet Map
+  // Load Google Maps Script Dynamically
   useEffect(() => {
-    if (!session || loading || error) return;
-
-    // Check if Leaflet is loaded
-    if (!window.L) {
-      console.error("Leaflet is not loaded on the window object.");
+    if (window.google && window.google.maps) {
+      setMapsLoaded(true);
       return;
     }
 
-    if (!mapInstance.current && mapRef.current) {
-      // Map initial center: Mumbai coordinates or last known location
+    const existingScript = document.getElementById('google-maps-api-script');
+    if (existingScript) {
+      const handleLoad = () => setMapsLoaded(true);
+      existingScript.addEventListener('load', handleLoad);
+      return () => {
+        existingScript.removeEventListener('load', handleLoad);
+      };
+    }
+
+    const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "";
+    const script = document.createElement('script');
+    script.id = 'google-maps-api-script';
+    script.src = `https://maps.googleapis.com/maps/api/js?key=${apiKey}`;
+    script.async = true;
+    script.defer = true;
+    script.onload = () => {
+      setMapsLoaded(true);
+    };
+    script.onerror = (e) => {
+      console.error("Google Maps failed to load", e);
+    };
+    document.head.appendChild(script);
+  }, []);
+
+  // Initialize Google Map
+  useEffect(() => {
+    if (!session || loading || error || !mapsLoaded) return;
+
+    if (!mapInstance.current && mapRef.current && window.google) {
       const initialLat = location?.latitude || 19.2056;
       const initialLng = location?.longitude || 72.8656;
       
-      mapInstance.current = window.L.map(mapRef.current, {
-        zoomControl: true
-      }).setView([initialLat, initialLng], 15);
-
-      window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; OpenStreetMap contributors'
-      }).addTo(mapInstance.current);
+      mapInstance.current = new window.google.maps.Map(mapRef.current, {
+        center: { lat: initialLat, lng: initialLng },
+        zoom: 15,
+        mapTypeControl: false,
+        fullscreenControl: false,
+        streetViewControl: false,
+        zoomControl: true,
+        styles: [
+          {
+            "featureType": "all",
+            "elementType": "labels.text.fill",
+            "stylers": [{ "color": "#7c93a3" }]
+          },
+          {
+            "featureType": "administrative.country",
+            "elementType": "geometry.stroke",
+            "stylers": [{ "color": "#e0e0e0" }]
+          },
+          {
+            "featureType": "landscape",
+            "elementType": "geometry.fill",
+            "stylers": [{ "color": "#f8f9fa" }]
+          },
+          {
+            "featureType": "poi",
+            "elementType": "geometry.fill",
+            "stylers": [{ "color": "#f1f3f4" }]
+          },
+          {
+            "featureType": "road",
+            "elementType": "geometry.fill",
+            "stylers": [{ "color": "#ffffff" }]
+          },
+          {
+            "featureType": "road.local",
+            "elementType": "geometry.fill",
+            "stylers": [{ "color": "#ffffff" }]
+          },
+          {
+            "featureType": "water",
+            "elementType": "geometry.fill",
+            "stylers": [{ "color": "#e4f1fe" }]
+          }
+        ]
+      });
     }
 
     return () => {
-      // Clean up map instance on destruction
-      if (mapInstance.current) {
-        mapInstance.current.remove();
-        mapInstance.current = null;
+      if (userMarker.current) {
+        userMarker.current.setMap(null);
+        userMarker.current = null;
       }
+      mapInstance.current = null;
     };
-  }, [session, loading, error]);
+  }, [session, loading, error, mapsLoaded]);
 
   // Update map marker when location changes
   useEffect(() => {
-    if (!mapInstance.current || !location || !window.L) return;
+    if (!mapInstance.current || !location || !window.google || !mapsLoaded) return;
     
     const lat = location.latitude;
     const lng = location.longitude;
-    const position = [lat, lng];
+    const position = { lat, lng };
+
+    const svgIcon = {
+      url: 'data:image/svg+xml;utf-8,' + encodeURIComponent(`
+        <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+          <circle cx="16" cy="16" r="14" fill="rgba(244, 63, 94, 0.25)" />
+          <circle cx="16" cy="16" r="7" fill="#F43F5E" stroke="#FFFFFF" stroke-width="2" />
+        </svg>
+      `),
+      size: new window.google.maps.Size(32, 32),
+      origin: new window.google.maps.Point(0, 0),
+      anchor: new window.google.maps.Point(16, 16),
+    };
 
     if (!userMarker.current) {
-      // Create a premium custom styling dot marker
-      const customIcon = window.L.divIcon({
-        className: 'custom-gps-marker',
-        html: `<div class="relative flex h-5 w-5">
-          <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
-          <span class="relative inline-flex rounded-full h-5 w-5 bg-sunset-coral border-2 border-white shadow-md"></span>
-        </div>`,
-        iconSize: [20, 20],
-        iconAnchor: [10, 10]
+      userMarker.current = new window.google.maps.Marker({
+        position: position,
+        map: mapInstance.current,
+        title: isOwner ? "Your Live Position" : `${session?.user_id || 'User'}'s Position`,
+        icon: svgIcon
       });
 
-      userMarker.current = window.L.marker(position, { icon: customIcon }).addTo(mapInstance.current);
-      userMarker.current.bindPopup(isOwner ? "Your Live Position" : `${session.user_id}'s Position`).openPopup();
+      const infoWindow = new window.google.maps.InfoWindow({
+        content: `<div style="font-family: inherit; font-size: 11px; font-weight: bold; color: #1e1b4b; padding: 4px;">${
+          isOwner ? "Your Live Position" : `${session?.user_id || 'User'}'s Position`
+        }</div>`
+      });
+
+      userMarker.current.addListener('click', () => {
+        infoWindow.open(mapInstance.current, userMarker.current);
+      });
+      
+      infoWindow.open(mapInstance.current, userMarker.current);
     } else {
-      userMarker.current.setLatLng(position);
+      userMarker.current.setPosition(position);
     }
 
-    // Auto-pan map view to recenter on current location
     mapInstance.current.panTo(position);
-  }, [location, session]);
+  }, [location, session, mapsLoaded]);
 
   // Keep track of how many seconds ago the location updated
   useEffect(() => {
@@ -196,48 +278,81 @@ export default function LiveTracking() {
     startLocationSharing();
   };
 
-  // Start GPS Tracking & WebSocket
+  // Start GPS Tracking & WebSocket with robust retry fallback
   const startLocationSharing = async () => {
     if (!isOwner) return;
     setIsLocSharing(true);
+    setGpsError(null);
     
     // 1. Establish WebSocket Connection
     connectWS();
 
+    const handleGpsSuccess = (position) => {
+      const coords = {
+        latitude: position.coords.latitude,
+        longitude: position.coords.longitude,
+        accuracy: position.coords.accuracy,
+        timestamp: new Date(position.timestamp).toISOString(),
+        speed: position.coords.speed,
+        heading: position.coords.heading
+      };
+
+      // Update local state
+      setLocation(coords);
+      setLastUpdated(new Date());
+      setGpsError(null);
+
+      // Send update via WebSocket (NO credentials or tokens in data)
+      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+        wsRef.current.send(JSON.stringify(coords));
+      }
+    };
+
+    const handleGpsError = (err) => {
+      console.error("GPS Watch Position Error:", err);
+      let errorMsg = "Unable to retrieve GPS updates.";
+      if (err.code === 1) {
+        errorMsg = "Location permission denied. Please allow location access in your browser settings.";
+      } else if (err.code === 2) {
+        errorMsg = "Position unavailable. Please check that location services/GPS are enabled on your device.";
+      } else if (err.code === 3) {
+        errorMsg = "GPS connection timeout. Retrying with lower accuracy settings...";
+        
+        // Timeout: fallback to lower accuracy geolocation watch
+        if (watchIdRef.current) {
+          navigator.geolocation.clearWatch(watchIdRef.current);
+        }
+        watchIdRef.current = navigator.geolocation.watchPosition(
+          handleGpsSuccess,
+          (fallbackErr) => {
+            console.error("Fallback GPS error:", fallbackErr);
+            setGpsError("Unable to retrieve GPS updates. Position unavailable or timed out.");
+          },
+          {
+            enableHighAccuracy: false,
+            timeout: 25000,
+            maximumAge: 5000
+          }
+        );
+        setGpsError(errorMsg);
+        return;
+      }
+      setGpsError(errorMsg);
+    };
+
     // 2. Start navigator.geolocation.watchPosition()
     if (navigator.geolocation) {
       watchIdRef.current = navigator.geolocation.watchPosition(
-        (position) => {
-          const coords = {
-            latitude: position.coords.latitude,
-            longitude: position.coords.longitude,
-            accuracy: position.coords.accuracy,
-            timestamp: new Date(position.timestamp).toISOString(),
-            speed: position.coords.speed,
-            heading: position.coords.heading
-          };
-
-          // Update local state
-          setLocation(coords);
-          setLastUpdated(new Date());
-
-          // Send update via WebSocket (NO credentials or tokens in data)
-          if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-            wsRef.current.send(JSON.stringify(coords));
-          }
-        },
-        (err) => {
-          console.error("GPS Watch Position Error:", err);
-          setError("Unable to retrieve GPS updates. Please verify device location services are enabled.");
-        },
+        handleGpsSuccess,
+        handleGpsError,
         {
           enableHighAccuracy: true,
-          timeout: 10000,
+          timeout: 12000,
           maximumAge: 0
         }
       );
     } else {
-      setError("Native Geolocation is not supported by this browser.");
+      setGpsError("Native Geolocation is not supported by this browser.");
     }
   };
 
@@ -417,6 +532,16 @@ export default function LiveTracking() {
         </div>
       )}
 
+      {gpsError && (
+        <div className="rounded-[20px] border border-amber-100 bg-amber-50 p-4 text-xs font-bold text-amber-800 flex items-center gap-2.5 shadow-xs">
+          <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 animate-pulse" />
+          <div>
+            <span className="font-extrabold uppercase mr-1.5">GPS Notice:</span>
+            {gpsError}
+          </div>
+        </div>
+      )}
+
       {/* Main Console Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         
@@ -501,14 +626,10 @@ export default function LiveTracking() {
               style={{ height: '480px', zIndex: 1 }}
             />
 
-            {/* Custom styling override stylesheet injected dynamically to guarantee leaflet CSS renders custom div markers beautifully */}
+            {/* Styling overrides for Google Map components */}
             <style>{`
-              .custom-gps-marker {
-                background: transparent;
-                border: none;
-              }
-              .leaflet-container {
-                font-family: inherit;
+              .gm-style {
+                font-family: inherit !important;
               }
             `}</style>
           </div>

@@ -231,6 +231,10 @@ def _compare_non_train_stages(stage_a: dict, stage_b: dict,
 
     score = max(0, min(100, int(round(raw_score))))
 
+    # Hard time limit check (Rule C equivalent for non-train stages)
+    if dep_diff is not None and dep_diff > 60.0:
+        score = 0
+
     return {
         "mode_match":                  mode_match,
         "mode_compatibility_score":    round(mc_score, 4),

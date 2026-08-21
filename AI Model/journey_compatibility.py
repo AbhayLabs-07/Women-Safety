@@ -51,6 +51,14 @@ def _parse_time(t_str: str) -> datetime:
     return datetime.strptime(str(t_str).strip(), '%H:%M')
 
 
+def _time_diff_minutes(t1_str: str, t2_str: str) -> float:
+    """Absolute minute difference, midnight-wrap aware. Max 720."""
+    t1 = datetime.strptime(str(t1_str).strip(), '%H:%M')
+    t2 = datetime.strptime(str(t2_str).strip(), '%H:%M')
+    diff = abs((t1 - t2).total_seconds() / 60.0)
+    return (24 * 60) - diff if diff > (12 * 60) else diff
+
+
 def _validate_journey(journey: dict, user_label: str):
     """
     Validates journey structure, required keys, modes, and stage chronology.
@@ -247,6 +255,16 @@ def calculate_journey_compatibility(journey_a: dict, journey_b: dict) -> dict:
         if matrix:
             highest_raw = max([m['result']['compatibility_score'] for m in matrix])
             explanation.append(f"Highest single stage score was {highest_raw}/100 (threshold is {_THRESH}).")
+
+    # Hard departure time difference check (Rule C journey level)
+    try:
+        dep_diff_journey = _time_diff_minutes(stages_a[0]['departure_time'], stages_b[0]['departure_time'])
+    except Exception:
+        dep_diff_journey = 0.0
+
+    if dep_diff_journey > 60.0:
+        final_score = 0.0
+        explanation.append(f"Forced compatibility score to 0 -- departure time difference ({int(dep_diff_journey)} mins) exceeds the 60-minute limit.")
 
     final_score = max(0, min(100, int(round(final_score))))
 

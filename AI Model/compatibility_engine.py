@@ -394,12 +394,19 @@ def calculate_final_compatibility(user_a: dict, user_b: dict,
     # ------------------------------------------------------------------
     # STEP 6: Hard incompatibility rules (evaluated BEFORE scoring)
     # ------------------------------------------------------------------
+    dep_diff = _time_diff_minutes(user_a['time'], user_b['time'])
 
     # RULE A: Opposite travel directions
     if same_direction == 0.0:
         _hard_rule = "opposite_direction"
         explanation.append("Opposite travel directions")
         explanation.append("Final compatibility forced to 0 -- journeys travel in opposite directions.")
+
+    # RULE C: Departure time difference too large (> 60 minutes)
+    elif dep_diff > 60.0:
+        _hard_rule = "time_difference_too_large"
+        explanation.append(f"Departure time difference too large ({int(dep_diff)} minutes)")
+        explanation.append("Final compatibility forced to 0 -- departure times are more than 60 minutes apart.")
 
     # RULE B: No shared travel segment
     elif shared_segment_count == 0:
@@ -449,7 +456,6 @@ def calculate_final_compatibility(user_a: dict, user_b: dict,
     # ------------------------------------------------------------------
     # PARAMETER 5: Departure Time
     # ------------------------------------------------------------------
-    dep_diff                        = _time_diff_minutes(user_a['time'], user_b['time'])
     departure_time_difference_minutes = round(dep_diff, 1)
     departure_time_compatibility    = round(_time_compatibility(dep_diff), 4)
 
