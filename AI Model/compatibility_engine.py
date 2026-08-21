@@ -539,6 +539,18 @@ def calculate_final_compatibility(user_a: dict, user_b: dict,
         if not explanation:
             explanation.append("Partial journey overlap.")
 
+    # 100% Match Override Rule
+    try:
+        ua_src_norm = ua_src.strip().lower()
+        ub_src_norm = ub_src.strip().lower()
+        ua_dst_norm = ua_dst.strip().lower()
+        ub_dst_norm = ub_dst.strip().lower()
+        if ua_src_norm == ub_src_norm and ua_dst_norm == ub_dst_norm and dep_diff <= 5.0:
+            final_score = 100.0
+            explanation = ["100% Match Override: Exact same source, destination, and departure time within 5 minutes."]
+    except Exception:
+        pass
+
     final_score = max(0.0, min(100.0, final_score))
 
     return {

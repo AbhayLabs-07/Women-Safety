@@ -266,6 +266,18 @@ def calculate_journey_compatibility(journey_a: dict, journey_b: dict) -> dict:
         final_score = 0.0
         explanation.append(f"Forced compatibility score to 0 -- departure time difference ({int(dep_diff_journey)} mins) exceeds the 60-minute limit.")
 
+    # 100% Match Override Rule
+    try:
+        src_a = stages_a[0]['origin'].strip().lower()
+        src_b = stages_b[0]['origin'].strip().lower()
+        dst_a = stages_a[-1]['destination'].strip().lower()
+        dst_b = stages_b[-1]['destination'].strip().lower()
+        if src_a == src_b and dst_a == dst_b and dep_diff_journey <= 5.0:
+            final_score = 100.0
+            explanation = ["100% Match Override: Exact same source, destination, and departure time within 5 minutes."]
+    except Exception:
+        pass
+
     final_score = max(0, min(100, int(round(final_score))))
 
     # 5. Labeling

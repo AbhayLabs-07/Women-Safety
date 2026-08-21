@@ -576,6 +576,7 @@ export const SafetyProvider = ({ children }) => {
       addActivity("Journey Cancelled (Simulated)", `Route sharing stopped`);
     }
     setActiveJourney(null);
+    setMatchedCompanion(null);
   };
 
   // SOS Trigger

@@ -18,6 +18,27 @@ import {
   ArrowRight,
   ShieldAlert
 } from 'lucide-react';
+
+const convertTo24Hour = (h, m, ampm) => {
+  let hr = parseInt(h);
+  if (ampm === 'PM' && hr < 12) hr += 12;
+  if (ampm === 'AM' && hr === 12) hr = 0;
+  return `${String(hr).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+};
+
+const parse24Hour = (time24) => {
+  if (!time24) return { hr: '12', min: '00', ampm: 'PM' };
+  const [hStr, mStr] = time24.split(':');
+  let h = parseInt(hStr);
+  const min = mStr || '00';
+  let ampm = 'AM';
+  if (h >= 12) {
+    ampm = 'PM';
+    if (h > 12) h -= 12;
+  }
+  if (h === 0) h = 12;
+  return { hr: String(h).padStart(2, '0'), min: min.padStart(2, '0'), ampm };
+};
 import { motion } from 'framer-motion';
 import Modal from '../components/Modal';
 
@@ -38,7 +59,7 @@ export default function CompanionMode() {
   const [stages, setStages] = useState([
     { id: 1, from: "", to: "", travelMode: "Local Train" }
   ]);
-  const [time, setTime] = useState("");
+  const [time, setTime] = useState("12:00");
   
   // Results & Filters state
   const [activeFilter, setActiveFilter] = useState("Highest Match");
@@ -280,16 +301,44 @@ export default function CompanionMode() {
                   <label className="text-[9px] font-bold text-slate-400 uppercase tracking-widest block mb-1">
                     Departure Time
                   </label>
-                  <div className="relative">
-                    <Clock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                    <input
-                      type="time"
-                      value={time}
-                      onChange={(e) => setTime(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 py-2.5 text-xs text-slate-700 font-semibold focus:border-dusk-plum focus:bg-white focus:outline-none"
-                      required
-                    />
-                  </div>
+                        <div className="flex gap-2 items-center">
+                          <select
+                            value={parse24Hour(time).hr}
+                            onChange={(e) => {
+                              const { min, ampm } = parse24Hour(time);
+                              setTime(convertTo24Hour(e.target.value, min, ampm));
+                            }}
+                            className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-700 font-semibold focus:border-dusk-plum focus:bg-white focus:outline-none appearance-none cursor-pointer"
+                          >
+                            {Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0')).map(h => (
+                              <option key={h} value={h}>{h}</option>
+                            ))}
+                          </select>
+                          <span className="text-slate-400 font-bold text-xs">:</span>
+                          <select
+                            value={parse24Hour(time).min}
+                            onChange={(e) => {
+                              const { hr, ampm } = parse24Hour(time);
+                              setTime(convertTo24Hour(hr, e.target.value, ampm));
+                            }}
+                            className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-700 font-semibold focus:border-dusk-plum focus:bg-white focus:outline-none appearance-none cursor-pointer"
+                          >
+                            {Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0')).map(m => (
+                              <option key={m} value={m}>{m}</option>
+                            ))}
+                          </select>
+                          <select
+                            value={parse24Hour(time).ampm}
+                            onChange={(e) => {
+                              const { hr, min } = parse24Hour(time);
+                              setTime(convertTo24Hour(hr, min, e.target.value));
+                            }}
+                            className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-700 font-semibold focus:border-dusk-plum focus:bg-white focus:outline-none appearance-none cursor-pointer"
+                          >
+                            <option value="AM">AM</option>
+                            <option value="PM">PM</option>
+                          </select>
+                        </div>
                 </div>
 
                 <button

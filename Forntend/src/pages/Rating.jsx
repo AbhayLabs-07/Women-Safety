@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useSafety } from '../context/SafetyContext';
 import { Star, ShieldCheck, Heart, User, CheckCircle, Flag, AlertTriangle, ShieldAlert } from 'lucide-react';
 import { motion } from 'framer-motion';
@@ -16,6 +17,7 @@ const getTagsForRating = (rating) => {
 };
 
 export default function Rating() {
+  const navigate = useNavigate();
   const { matchedCompanion, companions, submitRating, completeJourneyWithRating, ratingsSubmitted, reportCompanion, reportsSubmitted } = useSafety();
   
   // Target companion state
@@ -109,12 +111,25 @@ export default function Rating() {
               Your feedback for {activeCompanionName} has been saved and shared with the community.
             </p>
           </div>
-          <button
-            onClick={handleReset}
-            className="rounded-full border border-slate-200 hover:bg-slate-50 text-slate-600 px-5 py-2 text-xs font-bold transition-colors cursor-pointer"
-          >
-            Rate Another Companion
-          </button>
+          <div className="flex flex-col sm:flex-row justify-center gap-3">
+            <button
+              onClick={() => {
+                handleReset();
+                navigate('/dashboard');
+              }}
+              className="rounded-full bg-dusk-plum hover:bg-brand-600 text-white px-6 py-2.5 text-xs font-bold transition-colors cursor-pointer"
+            >
+              Back to Dashboard
+            </button>
+            {!matchedCompanion && (
+              <button
+                onClick={handleReset}
+                className="rounded-full border border-slate-200 hover:bg-slate-50 text-slate-600 px-5 py-2 text-xs font-bold transition-colors cursor-pointer"
+              >
+                Rate Another Companion
+              </button>
+            )}
+          </div>
         </motion.div>
       ) : (
         /* RATING & FEEDBACK FORM */
