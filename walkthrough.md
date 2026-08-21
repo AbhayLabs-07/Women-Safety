@@ -1,37 +1,33 @@
-# Walkthrough - Women Safety Portal Match and UI Enhancements
+# Walkthrough - Chat Alignment, Flow Control, and Privacy Location Tracking
 
-We have successfully implemented the matching model override, custom 12-hour AM/PM time pickers for device compatibility, rating navigation and uncoupling, and documented the database session recommendation.
+We have successfully resolved the Chat bubble alignment bugs, implemented flow constraints for companion match approvals, and locked the map tracking console to show each user's own live coordinates only.
 
 ## Changes Made
 
-### 1. 100% Match Override
-- **compatibility_engine.py**: Added an override check inside `calculate_final_compatibility` in [compatibility_engine.py](file:///c:/Users/Abhay%20D%20Vishwakarma/Desktop/FSD/AI%20Model/compatibility_engine.py). If the normalized sources, destinations, and departure times (within 5 minutes threshold) match exactly, the compatibility score is forced to `100.0`.
-- **journey_compatibility.py**: Implemented the same override logic in `calculate_journey_compatibility` in [journey_compatibility.py](file:///c:/Users/Abhay%20D%20Vishwakarma/Desktop/FSD/AI%20Model/journey_compatibility.py) to override journey-level compatibility to `100.0`.
+### 1. Chat Bubble Alignment (WhatsApp Style)
+- **ChatPopup.jsx**: Retrieved the logged-in `user` object from the safety context and updated the `isUser` condition on line 181 to dynamically compare `msg.sender === user.name` (fixing the hardcoded `"Priya Sharma"` bug). This ensures that the user's messages render on the right, and the companion's messages render on the left (WhatsApp style) across all authenticated users.
+- **Auto-Maximize Disabled**: Disabled auto-maximizing of the chat popup window upon initial companion matching, letting users maintain page visibility and interact with the chat bubble on their own terms.
 
-### 2. Strict 12-Hour AM/PM Time Picker UI
-- **Dashboard.jsx** & **CompanionMode.jsx**: Replaced standard browser-dependent `<input type="time" ... />` elements in [Dashboard.jsx](file:///c:/Users/Abhay%20D%20Vishwakarma/Desktop/FSD/Forntend/src/pages/Dashboard.jsx) and [CompanionMode.jsx](file:///c:/Users/Abhay%20D%20Vishwakarma/Desktop/FSD/Forntend/src/pages/CompanionMode.jsx) with custom selects:
-  - Hours dropdown (01 to 12)
-  - Minutes dropdown (00 to 59)
-  - AM/PM dropdown (AM or PM)
-- Implemented robust `convertTo24Hour` and `parse24Hour` helper functions to translate 12-hour selection into standard `HH:MM` format for internal state and backend API synchronization.
-- Pre-populated the default state to `"12:00"` to prevent initialization errors.
+### 2. Request Pending Approval Delay (Mock Mode)
+- **SafetyContext.jsx**: Updated `requestCompanion` in simulated mode so that clicking "Send Travel Request" registers the request as `"pending"` in the `outgoingRequests` state and displays "Request Pending" on the matching card. A 5-second timeout simulates the companion's acceptance, after which a toast notification and paired journey status are updated, aligning mock mode with real API authentication behaviors.
 
-### 3. Exit Journey Teardown & Redirect
-- **SafetyContext.jsx**: Inside `endJourney` in [SafetyContext.jsx](file:///c:/Users/Abhay%20D%20Vishwakarma/Desktop/FSD/Forntend/src/context/SafetyContext.jsx), added `setMatchedCompanion(null)` to properly decouple matched companion states when the active journey ends.
-- **Rating.jsx**: In [Rating.jsx](file:///c:/Users/Abhay%20D%20Vishwakarma/Desktop/FSD/Forntend/src/pages/Rating.jsx), added a "Back to Dashboard" button on the rating success screen to allow the user to easily return to their dashboard with all states reset and start new journeys.
-
-### 4. Database Schema Recommendation
-- Detailed a design suggestion for a unified `commute_sessions` collection in MongoDB to store chats, real-time geolocation points, and status under a single shared travel session document (included in implementation plan).
+### 3. Self-Only Live Location Map Tracking
+- **LiveTracking.jsx**: 
+  - **Shared Consent**: Updated the tracking consent modal so both owners and companions complete the location authorization request before tracking starts.
+  - **Individual Location Watch**: Removed the role restriction in `startLocationSharing()` so both users initialize geolocation tracking on their respective devices.
+  - **WebSocket Security**: Set coordinates broadcast to only occur for the journey owner (`isOwner`).
+  - **Filtered Peer Coordinates**: Disabled updating `location` from WebSocket `location_update` events, meaning maps exclusively trace each user's own local device GPS coordinates, preventing peer tracking.
+  - **Redundant Connection Teardown**: Removed duplicate socket setup loops and integrated cleanup routines on page exit for companions.
 
 ---
 
 ## What was Tested
 
-- **Frontend Compilation**: Run `npm run build` in the frontend directory.
-- **Backend Test Suite**: Run `pytest` inside the backend directory.
+- **Vite Production Bundler**: Compiled the production build with zero errors.
+- **Backend Test Suite**: Ran all 19 tests in `pytest` to confirm backend service logic runs correctly.
 
 ## Validation Results
 
 - **Frontend**: Built successfully with zero errors.
-- **Backend**: Complete test suite passed successfully (**19 tests passed in 4.09 seconds**).
+- **Backend**: Complete test suite passed successfully (**19 tests passed in 4.91s**).
 - **Git Push**: All commits pushed successfully to `main` branch on the remote repository.
