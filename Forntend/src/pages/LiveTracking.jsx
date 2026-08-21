@@ -104,12 +104,6 @@ export default function LiveTracking() {
 
   // Load Google Maps Script Dynamically
   useEffect(() => {
-    const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "";
-    if (!apiKey) {
-      console.warn("Google Maps API Key is missing. Map will not be loaded.");
-      return;
-    }
-
     if (window.google && window.google.maps) {
       setMapsLoaded(true);
       return;
@@ -124,9 +118,12 @@ export default function LiveTracking() {
       };
     }
 
+    const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "";
     const script = document.createElement('script');
     script.id = 'google-maps-api-script';
-    script.src = `https://maps.googleapis.com/maps/api/js?key=${apiKey}`;
+    script.src = apiKey 
+      ? `https://maps.googleapis.com/maps/api/js?key=${apiKey}`
+      : `https://maps.googleapis.com/maps/api/js`;
     script.async = true;
     script.defer = true;
     script.onload = () => {
@@ -624,24 +621,9 @@ export default function LiveTracking() {
             <div 
               ref={mapRef} 
               id="map-container"
-              className="w-full rounded-[20px] bg-slate-50 overflow-hidden relative border border-slate-100 flex flex-col items-center justify-center p-6 text-center"
+              className="w-full rounded-[20px] bg-slate-100 overflow-hidden relative border border-slate-100"
               style={{ height: '480px', zIndex: 1 }}
-            >
-              {!import.meta.env.VITE_GOOGLE_MAPS_API_KEY && (
-                <div className="max-w-md space-y-4">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-full bg-amber-50 text-amber-600 mx-auto">
-                    <MapIcon className="h-6 w-6 animate-pulse" />
-                  </div>
-                  <h4 className="text-sm font-bold text-slate-800">Google Maps API Key Required</h4>
-                  <p className="text-xs text-slate-500 font-semibold leading-relaxed">
-                    To display the live tracking map, please configure your <code>VITE_GOOGLE_MAPS_API_KEY</code> in the frontend <code>.env</code> file.
-                  </p>
-                  <p className="text-[10px] text-slate-400 font-medium">
-                    Once the key is added, please restart the development server or refresh the page.
-                  </p>
-                </div>
-              )}
-            </div>
+            />
 
             {/* Styling overrides for Google Map components */}
             <style>{`
