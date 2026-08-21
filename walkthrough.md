@@ -1,6 +1,6 @@
 # Walkthrough - Women Safety Portal Enhancements
 
-We have successfully migrated the frontend live tracking system from Leaflet to the Google Maps JavaScript API, resolved GPS tracking failures with non-blocking retry mechanisms, and added a hard limit to matching departure times.
+We have successfully migrated the frontend live tracking system from Leaflet to the Google Maps JavaScript API, resolved GPS tracking failures with non-blocking retry mechanisms, resolved background WebSocket reconnect leaks upon navigation, and added a hard limit to matching departure times.
 
 ## Changes Made
 
@@ -19,7 +19,11 @@ We have successfully migrated the frontend live tracking system from Leaflet to 
 - Added a separate `gpsError` state that displays a non-blocking warning banner instead of a full-screen "Authorization Failure" crash overlay.
 - Implemented retry logic inside the geolocation watch error handler. If high-accuracy location queries time out (common on desktop/laptops), the browser will automatically retry with a lower accuracy configuration.
 
-### 4. 60-Minute Match Departure Time Constraint
+### 4. WebSocket Unmount Reconnect Loop Fix
+- Inside [LiveTracking.jsx](file:///c:/Users/Abhay%20D%20Vishwakarma/Desktop/FSD/Forntend/src/pages/LiveTracking.jsx), replaced the raw `wsRef.current.close()` call during component unmount with `cleanupWS()`.
+- Refactored `cleanupWS` to be a hoisted function. This ensures the `onclose` socket callback is cleared before socket teardown, completely preventing background reconnect tasks from scheduling once the user has navigated away from the tracking screen.
+
+### 5. 60-Minute Match Departure Time Constraint
 - **compatibility_engine.py**: Added **RULE C** (departure time difference check) inside [compatibility_engine.py](file:///c:/Users/Abhay%20D%20Vishwakarma/Desktop/FSD/AI%20Model/compatibility_engine.py) to force the compatibility score to `0.0` if departure times are more than 60 minutes apart (midnight-wrap aware).
 - **stage_compatibility.py**: Implemented the same hard limit check inside non-train stage comparisons in [stage_compatibility.py](file:///c:/Users/Abhay%20D%20Vishwakarma/Desktop/FSD/AI%20Model/stage_compatibility.py).
 - **journey_compatibility.py**: Enforced the 60-minute limit at the journey level inside [journey_compatibility.py](file:///c:/Users/Abhay%20D%20Vishwakarma/Desktop/FSD/AI%20Model/journey_compatibility.py) by comparing the first stage departure times.
