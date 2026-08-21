@@ -31,6 +31,7 @@ export default function LiveTracking() {
   const [error, setError] = useState(null);
   const [gpsError, setGpsError] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [useLeafletFallback, setUseLeafletFallback] = useState(false);
   
   // Consent and sharing states
   const [consentGranted, setConsentGranted] = useState(false);
@@ -104,6 +105,11 @@ export default function LiveTracking() {
 
   // Load Google Maps Script Dynamically
   useEffect(() => {
+    window.gm_authFailure = () => {
+      console.warn("Google Maps authentication failed. Falling back to Leaflet Map.");
+      setUseLeafletFallback(true);
+    };
+
     if (window.google && window.google.maps) {
       setMapsLoaded(true);
       return;
@@ -137,7 +143,7 @@ export default function LiveTracking() {
 
   // Initialize Google Map
   useEffect(() => {
-    if (!session || loading || error || !mapsLoaded) return;
+    if (!session || loading || error || !mapsLoaded || useLeafletFallback) return;
 
     if (!mapInstance.current && mapRef.current && window.google) {
       const initialLat = location?.latitude || 19.2056;
@@ -201,6 +207,17 @@ export default function LiveTracking() {
 
   // Update map marker when location changes
   useEffect(() => {
+    if (useLeafletFallback) {
+      if (mapInstance.current && window.L && location) {
+        const lat = location.latitude;
+        const lng = location.longitude;
+        mapInstance.current.setView([lat, lng]);
+        if (userMarker.current) {
+          userMarker.current.setLatLng([lat, lng]);
+        }
+      }
+      return;
+    }
     if (!mapInstance.current || !location || !window.google || !mapsLoaded) return;
     
     const lat = location.latitude;
@@ -244,6 +261,50 @@ export default function LiveTracking() {
 
     mapInstance.current.panTo(position);
   }, [location, session, mapsLoaded]);
+
+  // Initialize Leaflet Map as fallback
+  useEffect(() => {
+    if (!useLeafletFallback || !location || !mapRef.current) return;
+    
+    if (!window.L) {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+      document.head.appendChild(link);
+      
+      const script = document.createElement('script');
+      script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+      script.onload = () => {
+        initLeafletMap();
+      };
+      document.head.appendChild(script);
+    } else {
+      initLeafletMap();
+    }
+    
+    function initLeafletMap() {
+      if (!mapInstance.current && window.L) {
+        const lat = location.latitude || 19.2056;
+        const lng = location.longitude || 72.8656;
+        
+        mapRef.current.innerHTML = '';
+        const mapContainer = document.createElement('div');
+        mapContainer.style.width = '100%';
+        mapContainer.style.height = '100%';
+        mapRef.current.appendChild(mapContainer);
+        
+        mapInstance.current = window.L.map(mapContainer).setView([lat, lng], 15);
+        window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19,
+          attribution: '© OpenStreetMap'
+        }).addTo(mapInstance.current);
+        
+        userMarker.current = window.L.marker([lat, lng]).addTo(mapInstance.current)
+          .bindPopup(isOwner ? "Your Live Position" : `${session?.user_id || 'User'}'s Position`)
+          .openPopup();
+      }
+    }
+  }, [useLeafletFallback, location, session]);
 
   // Keep track of how many seconds ago the location updated
   useEffect(() => {

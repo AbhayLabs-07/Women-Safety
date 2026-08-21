@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 const emptyUser = {
   name: "",
@@ -58,6 +58,64 @@ export const SafetyProvider = ({ children }) => {
   const [outgoingRequests, setOutgoingRequests] = useState([]);
   const [ws, setWs] = useState(null);
   const [notification, setNotification] = useState(null);
+
+  const [gpsError, setGpsError] = useState(null);
+  const [companionLocationSharingStarted, setCompanionLocationSharingStarted] = useState(false);
+  const [companionLocation, setCompanionLocation] = useState(null);
+  const watchIdRef = useRef(null);
+
+  const startGpsTracking = (journeyId) => {
+    if (watchIdRef.current) return;
+    
+    if (!navigator.geolocation) {
+      setGpsError("Geolocation is not supported by this browser.");
+      return;
+    }
+    
+    setIsSharingLocation(true);
+    setGpsError(null);
+    
+    const handleSuccess = async (position) => {
+      const coords = {
+        latitude: position.coords.latitude,
+        longitude: position.coords.longitude
+      };
+      
+      try {
+        await api.post(`/journeys/${journeyId}/location`, coords);
+        setGpsError(null);
+      } catch (err) {
+        console.error("Failed to upload location coordinates:", err);
+      }
+    };
+    
+    const handleError = (err) => {
+      console.error("GPS watchPosition error:", err);
+      if (err.code === 1) {
+        setGpsError("Location permission denied. Please allow location access in your browser settings.");
+      } else {
+        setGpsError("Unable to retrieve GPS updates.");
+      }
+    };
+    
+    watchIdRef.current = navigator.geolocation.watchPosition(
+      handleSuccess,
+      handleError,
+      {
+        enableHighAccuracy: true,
+        timeout: 10000,
+        maximumAge: 0
+      }
+    );
+  };
+
+  const stopGpsTracking = () => {
+    if (watchIdRef.current) {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
+    }
+    setIsSharingLocation(false);
+  };
 
   const showToast = (type, message, title = "") => {
     setNotification({ type, message, title });
@@ -190,7 +248,13 @@ export const SafetyProvider = ({ children }) => {
           to: active.destination,
           departureTime: active.departure_time,
           travelMode: active.segments[0]?.transport || "Train",
-          status: "Journey Scheduled",
+          status: active.location_sharing_prompted ? "Journey Started" : "Journey Scheduled",
+          location_sharing_prompted: active.location_sharing_prompted,
+          location_sharing_enabled: active.location_sharing_enabled,
+          public_tracking_token: active.public_tracking_token,
+          latitude: active.latitude,
+          longitude: active.longitude,
+          location_timestamp: active.location_timestamp,
           stages: active.segments.map((seg, idx) => ({
             id: idx + 1,
             from: seg.from_location || seg.from,
@@ -198,6 +262,10 @@ export const SafetyProvider = ({ children }) => {
             travelMode: seg.transport
           }))
         });
+        
+        if (active.location_sharing_enabled) {
+          startGpsTracking(active.id);
+        }
         
         // Load matches
         await fetchMatchesForJourney(active.id);
@@ -569,14 +637,40 @@ export const SafetyProvider = ({ children }) => {
     }
   };
 
-  const startJourney = () => {
-    setActiveJourney(prev => ({ ...prev, status: "Journey Started" }));
-    addActivity("Journey Started", `Headed towards ${activeJourney?.to}`);
+  const startJourney = async (shareLocation = false) => {
+    if (!activeJourney) return;
+    try {
+      if (shareLocation) {
+        const res = await api.post(`/journeys/${activeJourney.id}/location-sharing/start`);
+        const public_token = res.data.public_tracking_token;
+        startGpsTracking(activeJourney.id);
+        setActiveJourney(prev => ({ 
+          ...prev, 
+          status: "Journey Started",
+          location_sharing_prompted: true,
+          location_sharing_enabled: shareLocation,
+          public_tracking_token: public_token
+        }));
+      } else {
+        await api.post(`/journeys/${activeJourney.id}/location-sharing/stop`);
+        setActiveJourney(prev => ({ 
+          ...prev, 
+          status: "Journey Started",
+          location_sharing_prompted: true,
+          location_sharing_enabled: shareLocation
+        }));
+      }
+      addActivity("Journey Started", `Headed towards ${activeJourney.to}`);
+    } catch (err) {
+      console.error("Failed starting journey location sharing:", err);
+    }
   };
 
   const endJourney = async (completed = true) => {
+    stopGpsTracking();
     if (isRealAuth && activeJourney && activeJourney.id) {
       try {
+        await api.post(`/journeys/${activeJourney.id}/location-sharing/stop`).catch(() => {});
         await api.delete(`/journeys/${activeJourney.id}`);
         const journeysRes = await api.get('/journeys');
         const mappedJourneys = journeysRes.data.map(j => ({
@@ -834,6 +928,21 @@ export const SafetyProvider = ({ children }) => {
             });
             addActivity("Message Received", `New text from ${companionName}`);
           }
+          else if (data.type === "companion_location_sharing_started") {
+            addActivity("Companion Location Sharing Started", "Companion started location sharing");
+            setCompanionLocationSharingStarted(true);
+            setActiveJourney(prev => {
+              if (!prev) return null;
+              return { ...prev, status: "Journey Started" };
+            });
+          }
+          else if (data.type === "companion_location_update") {
+            setCompanionLocation({
+              latitude: data.latitude,
+              longitude: data.longitude,
+              timestamp: data.timestamp
+            });
+          }
         } catch (e) {
           console.error("Error parsing WS message:", e);
         }
@@ -1010,7 +1119,13 @@ export const SafetyProvider = ({ children }) => {
       startTrackingSession,
       stopTrackingSession,
       generateTrackingToken,
-      recoverActiveSession
+      recoverActiveSession,
+      gpsError,
+      companionLocationSharingStarted,
+      setCompanionLocationSharingStarted,
+      companionLocation,
+      startGpsTracking,
+      stopGpsTracking
     }}>
       {children}
     </SafetyContext.Provider>

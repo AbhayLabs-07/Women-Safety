@@ -267,9 +267,13 @@ class MatchingService:
 
         docs = await cursor.to_list(length=100)
         results = []
+        seen_companions = set()
 
         for d in docs:
             companion_id = d["user_2_id"] if d["user_1_id"] == user_id else d["user_1_id"]
+            if companion_id in seen_companions:
+                continue
+            seen_companions.add(companion_id)
             companion = await db.users.find_one({"user_id": companion_id})
             companion_name = companion.get("name", "Companion User") if companion else "Companion User"
             companion_rating = companion.get("average_rating", 5.0) if companion else 5.0

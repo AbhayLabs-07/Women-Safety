@@ -14,6 +14,7 @@ import Rating from './pages/Rating';
 import Profile from './pages/Profile';
 import EmergencyContacts from './pages/EmergencyContacts';
 import LiveTracking from './pages/LiveTracking';
+import PublicTracking from './pages/PublicTracking';
 
 // Protected Route Guard
 function ProtectedRoute({ children }) {
@@ -89,6 +90,9 @@ export default function App() {
           {/* Onboarding Explainer Landing Page (No Sidebar/Header) */}
           <Route path="/" element={<PublicRoute><LandingPage /></PublicRoute>} />
           
+          {/* Public Emergency Tracking Page */}
+          <Route path="/track-public/:journeyId" element={<PublicTracking />} />
+
           {/* Inner Commute Dashboard Console with Layout Wrapper */}
           <Route element={<ProtectedRoute><DashboardLayout sidebarOpen={sidebarOpen} setSidebarOpen={setSidebarOpen} /></ProtectedRoute>}>
             <Route path="/dashboard" element={<Dashboard />} />

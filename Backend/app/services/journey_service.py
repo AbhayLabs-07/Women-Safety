@@ -23,7 +23,13 @@ def format_journey(doc: dict) -> JourneyResponse:
         departure_time=doc["departure_time"],
         segments=segments,
         is_active=doc.get("is_active", True),
-        created_at=doc.get("created_at", datetime.utcnow())
+        created_at=doc.get("created_at", datetime.utcnow()),
+        location_sharing_prompted=doc.get("location_sharing_prompted", False),
+        location_sharing_enabled=doc.get("location_sharing_enabled", False),
+        latitude=doc.get("latitude"),
+        longitude=doc.get("longitude"),
+        location_timestamp=doc.get("location_timestamp"),
+        public_tracking_token=doc.get("public_tracking_token")
     )
 
 

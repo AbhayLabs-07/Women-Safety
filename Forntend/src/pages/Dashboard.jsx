@@ -85,7 +85,13 @@ export default function Dashboard() {
     outgoingRequests,
     incomingRequests,
     acceptRequest,
-    rejectRequest
+    rejectRequest,
+    gpsError,
+    companionLocationSharingStarted,
+    setCompanionLocationSharingStarted,
+    startJourney,
+    isSharingLocation,
+    showToast
   } = useSafety();
   const navigate = useNavigate();
 
@@ -215,8 +221,25 @@ export default function Dashboard() {
     navigate('/rating');
   };
 
-  const handleStartLiveJourney = async () => {
-    if (!matchedCompanion || !activeJourney) return;
+  const [showLocationModal, setShowLocationModal] = useState(false);
+
+  useEffect(() => {
+    if (companionLocationSharingStarted && matchedCompanion && activeJourney && !activeJourney.location_sharing_prompted) {
+      setShowLocationModal(true);
+      setCompanionLocationSharingStarted(false); // Reset to prevent double prompt
+    }
+  }, [companionLocationSharingStarted, matchedCompanion, activeJourney]);
+
+  const handleStartLiveJourney = () => {
+    setShowLocationModal(true);
+  };
+
+  const handleConfirmLocationSharing = async (share) => {
+    setShowLocationModal(false);
+    if (!activeJourney || !matchedCompanion) return;
+    
+    await startJourney(share);
+    
     try {
       const session = await startTrackingSession(
         matchedCompanion.id,
@@ -359,43 +382,72 @@ export default function Dashboard() {
             {/* Live Location Sharing Section */}
             <div className="bg-slate-50 border border-violet-100 p-5 rounded-2xl space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-extrabold text-slate-700 uppercase tracking-wide">Live Location Tracking</span>
-                {activeTrackingSession && activeTrackingSession.status === "ACTIVE" ? (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-[10px] font-extrabold text-emerald-800 border border-emerald-200 animate-pulse">
-                    <span className="h-2 w-2 rounded-full bg-meadow-green"></span>
-                    LIVE SHARING ACTIVE
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-[10px] font-bold text-slate-500 border border-slate-200">
-                    SHARING INACTIVE
-                  </span>
-                )}
+                <span className="text-xs font-extrabold text-slate-700 uppercase tracking-wide">Live Location Tracking & Sharing</span>
+                <div className="flex flex-wrap gap-2 justify-end">
+                  {isSharingLocation ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-[9px] font-extrabold text-emerald-800 border border-emerald-200 animate-pulse">
+                      🟢 Live location shared
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-[9px] font-bold text-slate-500 border border-slate-200">
+                      SHARING INACTIVE
+                    </span>
+                  )}
+                  {activeTrackingSession && activeTrackingSession.status === "ACTIVE" && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-1 text-[9px] font-extrabold text-emerald-800 border border-emerald-200 animate-pulse">
+                      <span className="h-1.5 w-1.5 rounded-full bg-meadow-green"></span>
+                      WS TRACKING ACTIVE
+                    </span>
+                  )}
+                </div>
               </div>
+              
+              {gpsError && (
+                <div className="text-[10px] text-rose-600 font-bold bg-rose-50 border border-rose-100 px-3 py-1.5 rounded-xl">
+                  ⚠️ GPS error: {gpsError}
+                </div>
+              )}
               
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <p className="text-xs text-slate-500 font-medium leading-relaxed max-w-md">
                   {activeTrackingSession && activeTrackingSession.status === "ACTIVE"
                     ? (activeTrackingSession.user_id === user?.user_id 
-                        ? "Sharing is active. Your companion can follow your journey in real time on a live map."
+                        ? "Sharing is active. Your companion and emergency contacts can follow your journey in real time."
                         : "Your travel companion has started location sharing. Open the map to track their commute.")
-                    : "Start live location tracking so your matched companion can monitor your commute route in real time."
+                    : "Start live location tracking so your companion and emergency contacts can monitor your commute route in real time."
                   }
                 </p>
-                {activeTrackingSession && activeTrackingSession.status === "ACTIVE" ? (
-                  <button
-                    onClick={() => navigate(`/track/${activeTrackingSession.session_id}`)}
-                    className="w-full sm:w-auto rounded-full bg-dusk-plum hover:bg-brand-600 text-white px-5 py-2.5 text-xs font-bold shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <span>{activeTrackingSession.user_id === user?.user_id ? "View Location Map" : "Track Companion Live"}</span>
-                  </button>
-                ) : (
-                  <button
-                    onClick={handleStartLiveJourney}
-                    className="w-full sm:w-auto rounded-full bg-sunset-coral hover:bg-rose-500 text-white px-5 py-2.5 text-xs font-bold shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <span>Start Live Journey</span>
-                  </button>
-                )}
+                <div className="flex flex-wrap gap-2 justify-end items-center">
+                  {isSharingLocation && (
+                    <button
+                      onClick={() => {
+                        const baseUrl = window.location.origin;
+                        const tokenVal = activeJourney?.public_tracking_token || "";
+                        const shareUrl = `${baseUrl}/#/track-public/${activeJourney?.id}?token=${tokenVal}`;
+                        navigator.clipboard.writeText(shareUrl);
+                        showToast("success", "Live tracking link copied to clipboard!", "Link Copied");
+                      }}
+                      className="w-full sm:w-auto rounded-full bg-meadow-green hover:bg-emerald-600 text-white px-5 py-2.5 text-xs font-bold shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer animate-in fade-in duration-200"
+                    >
+                      <span>📋 Copy Location Link</span>
+                    </button>
+                  )}
+                  {activeTrackingSession && activeTrackingSession.status === "ACTIVE" ? (
+                    <button
+                      onClick={() => navigate(`/track/${activeTrackingSession.session_id}`)}
+                      className="w-full sm:w-auto rounded-full bg-dusk-plum hover:bg-brand-600 text-white px-5 py-2.5 text-xs font-bold shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <span>{activeTrackingSession.user_id === user?.user_id ? "View Location Map" : "Track Companion Live"}</span>
+                    </button>
+                  ) : (
+                    <button
+                      onClick={handleStartLiveJourney}
+                      className="w-full sm:w-auto rounded-full bg-sunset-coral hover:bg-rose-500 text-white px-5 py-2.5 text-xs font-bold shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <span>Start Live Journey</span>
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -1112,6 +1164,34 @@ export default function Dashboard() {
             </div>
 
           </form>
+        </Modal>
+      )}
+
+      {showLocationModal && (
+        <Modal 
+          isOpen={showLocationModal} 
+          onClose={() => handleConfirmLocationSharing(false)}
+          title="Share Your Live Location"
+        >
+          <div className="space-y-4">
+            <p className="text-xs text-slate-600 font-semibold leading-relaxed">
+              Your live location can be shared with your emergency contact while this journey is active.
+            </p>
+            <div className="flex gap-3 pt-2">
+              <button
+                onClick={() => handleConfirmLocationSharing(true)}
+                className="flex-1 rounded-full bg-sunset-coral hover:bg-rose-500 text-white py-3 text-xs font-extrabold shadow-md transition-all cursor-pointer"
+              >
+                Share Live Location
+              </button>
+              <button
+                onClick={() => handleConfirmLocationSharing(false)}
+                className="rounded-full border border-slate-200 hover:bg-slate-50 text-slate-600 px-5 py-3 text-xs font-bold transition-colors cursor-pointer"
+              >
+                Don't Share
+              </button>
+            </div>
+          </div>
         </Modal>
       )}
 

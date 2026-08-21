@@ -37,6 +37,12 @@ class JourneyResponse(BaseModel):
     segments: List[JourneySegment]
     is_active: bool = True
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    location_sharing_prompted: Optional[bool] = False
+    location_sharing_enabled: Optional[bool] = False
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    location_timestamp: Optional[datetime] = None
+    public_tracking_token: Optional[str] = None
 
     class Config:
         populate_by_name = True
