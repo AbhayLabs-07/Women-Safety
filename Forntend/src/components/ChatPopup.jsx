@@ -9,7 +9,7 @@ import { MessageSquare, Send, ShieldCheck, MapPin, X, Minimize2, Maximize2 } fro
  *   - "maximized" → Full chat panel (bottom-right)
  */
 export default function ChatPopup() {
-  const { matchedCompanion, chatHistory, sendChatMessage, companions } = useSafety();
+  const { matchedCompanion, chatHistory, sendChatMessage, companions, user } = useSafety();
 
   const [chatState, setChatState] = useState("icon"); // "icon" | "minimized" | "maximized"
   const [inputText, setInputText] = useState("");
@@ -24,12 +24,7 @@ export default function ChatPopup() {
     }
   }, [chatHistory, activeCompanionName, isCompanionTyping, chatState]);
 
-  // Auto-open to maximized when companion is first matched
-  useEffect(() => {
-    if (matchedCompanion) {
-      setChatState("maximized");
-    }
-  }, [matchedCompanion]);
+  // Auto-open is disabled to prevent sudden chat window interruptions
 
   if (!matchedCompanion || !activeCompanionName) return null;
 
@@ -178,7 +173,7 @@ export default function ChatPopup() {
         )}
 
         {messages.map((msg, index) => {
-          const isUser = msg.sender === "Priya Sharma";
+          const isUser = msg.sender === user.name;
           return (
             <div
               key={index}

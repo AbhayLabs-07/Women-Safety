@@ -528,16 +528,44 @@ export const SafetyProvider = ({ children }) => {
         showToast("error", "Unable to send the travel request. Please try again.", "Error");
       }
     } else {
-      setMatchedCompanion(companion);
-      const finalStages = stages.length > 0 ? stages : [
-        { id: 1, from: companion.from || "TCET College", to: companion.to || "Destination", travelMode: companion.travelMode || "Local Train" }
-      ];
-      setActiveJourney(prev => ({
-        ...prev,
-        status: "Companion Matched",
-        stages: finalStages
-      }));
-      addActivity("Companion Matched (Simulated)", `Connected with ${companion.name} (${companion.routeMatch}% Match)`);
+      // Simulate sending request: show a toast, set temporary pending status
+      showToast("success", `Travel request sent to ${companion.name}`, "Request Sent");
+      addActivity("Request Sent (Simulated)", `Travel request sent to ${companion.name}`);
+      
+      const mockRequest = {
+        id: `req_${Date.now()}`,
+        sender_id: user.user_id || "TCET001",
+        sender_name: user.name || "Priya Sharma",
+        receiver_id: companion.id,
+        receiver_name: companion.name,
+        status: "pending",
+        created_at: new Date().toISOString()
+      };
+      setOutgoingRequests(prev => [mockRequest, ...prev]);
+
+      // After 5 seconds, simulate companion accepting request
+      setTimeout(() => {
+        setOutgoingRequests(prev => {
+          const req = prev.find(r => r.receiver_id === companion.id && r.status === "pending");
+          if (req) {
+            showToast("success", `${companion.name} accepted your travel request!`, "Connected");
+            setMatchedCompanion(companion);
+            setActiveJourney(prevJourney => {
+              const finalStages = stages.length > 0 ? stages : [
+                { id: 1, from: companion.from || "TCET College", to: companion.to || "Destination", travelMode: companion.travelMode || "Local Train" }
+              ];
+              return {
+                ...prevJourney,
+                status: "Companion Matched",
+                stages: finalStages
+              };
+            });
+            addActivity("Companion Matched (Simulated)", `Connected with ${companion.name}`);
+            return prev.map(r => r.receiver_id === companion.id ? { ...r, status: "accepted" } : r);
+          }
+          return prev;
+        });
+      }, 5000);
     }
   };
 

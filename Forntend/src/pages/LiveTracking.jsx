@@ -279,7 +279,6 @@ export default function LiveTracking() {
 
   // Start GPS Tracking & WebSocket with robust retry fallback
   const startLocationSharing = async () => {
-    if (!isOwner) return;
     setIsLocSharing(true);
     setGpsError(null);
     
@@ -301,8 +300,8 @@ export default function LiveTracking() {
       setLastUpdated(new Date());
       setGpsError(null);
 
-      // Send update via WebSocket (NO credentials or tokens in data)
-      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      // Send update via WebSocket if owner (NO credentials or tokens in data)
+      if (isOwner && wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
         wsRef.current.send(JSON.stringify(coords));
       }
     };
@@ -381,8 +380,9 @@ export default function LiveTracking() {
         try {
           const msg = JSON.parse(event.data);
           if (msg.type === 'location_update') {
-            setLocation(msg.location);
-            setLastUpdated(new Date());
+            // Peer tracking disabled for privacy. Users track their own local coordinates.
+            // setLocation(msg.location);
+            // setLastUpdated(new Date());
           } else if (msg.type === 'session_ended') {
             setSession(prev => prev ? { ...prev, status: 'COMPLETED' } : null);
             cleanupSharing();
@@ -440,15 +440,7 @@ export default function LiveTracking() {
     }, delay);
   };
 
-  // Triggered for non-sharing user (Companion) on mount to connect WebSocket
-  useEffect(() => {
-    if (!session || loading || error || isOwner) return;
-    // Companion just connects to receive coordinates
-    connectWS();
-    return () => {
-      cleanupWS();
-    };
-  }, [session, isOwner]);
+  // Redundant companion websocket listener removed (now handled dynamically via consent)
 
   // Stop sharing location
   const handleStopSharing = async () => {
@@ -497,8 +489,8 @@ export default function LiveTracking() {
   return (
     <div className="space-y-4 max-w-7xl mx-auto pb-10">
       
-      {/* Consent Popup Card for Owner */}
-      {isOwner && !consentGranted && (
+      {/* Consent Popup Card */}
+      {!consentGranted && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
           <div className="rounded-[28px] border border-violet-100 bg-white p-6 sm:p-8 max-w-md w-full shadow-2xl space-y-5 animate-in fade-in zoom-in duration-200">
             <div className="flex h-12 w-12 items-center justify-center rounded-full bg-rose-50 text-sunset-coral">
@@ -507,7 +499,7 @@ export default function LiveTracking() {
             <div>
               <h3 className="text-lg font-serif font-extrabold text-dusk-plum">Share Live Location?</h3>
               <p className="text-xs text-slate-600 font-semibold leading-relaxed mt-2">
-                Safe Woman needs your location while your journey is active so your selected companion ({session.companion_id}) can follow your journey in real time on a live map.
+                Safe Woman needs your location while your journey is active to display your live position on the tracking map.
               </p>
               <p className="text-[10px] text-slate-400 font-medium leading-relaxed mt-2.5">
                 Note: GPS updates are sent securely over WebSockets and stored transiently (only latest point kept). Sharing ceases completely when stopped.
@@ -603,7 +595,10 @@ export default function LiveTracking() {
               </button>
             ) : (
               <button
-                onClick={() => navigate('/dashboard')}
+                onClick={() => {
+                  cleanupSharing();
+                  navigate('/dashboard');
+                }}
                 className="w-full mt-2 rounded-full border border-slate-200 hover:bg-slate-50 text-slate-600 py-2.5 text-xs font-bold transition-colors flex items-center justify-center gap-1 cursor-pointer"
               >
                 <ChevronLeft className="h-4 w-4" />
