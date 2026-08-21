@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     # Live Location Tracking Settings
     TRACKING_MAX_DURATION_HOURS: int = 12
 
+    # Demo Mode Setting
+    DEMO_MODE: bool = False
+
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     @model_validator(mode="after")

@@ -1,13 +1,15 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import axios from 'axios';
-import {
-  initialUser,
-  initialCompanions,
-  initialChatHistory,
-  initialJourneys,
-  initialEmergencyContacts,
-  initialRecentActivity
-} from '../data/dummyData';
+const emptyUser = {
+  name: "",
+  email: "",
+  phone: "",
+  verified: false,
+  average_rating: 0,
+  total_ratings: 0,
+  institution: "",
+  institutionId: ""
+};
 
 const SafetyContext = createContext();
 
@@ -37,8 +39,8 @@ api.interceptors.request.use((config) => {
 });
 
 export const SafetyProvider = ({ children }) => {
-  const [user, setUser] = useState(initialUser);
-  const [companions, setCompanions] = useState(initialCompanions);
+  const [user, setUser] = useState(emptyUser);
+  const [companions, setCompanions] = useState([]);
   const [matchedCompanion, setMatchedCompanion] = useState(null);
   const [activeJourney, setActiveJourney] = useState(null);
   const [sosActivated, setSosActivated] = useState(false);
@@ -46,10 +48,10 @@ export const SafetyProvider = ({ children }) => {
   const [sosMessage, setSosMessage] = useState(
     "EMERGENCY ALERT: I am in danger and need help immediately! My live coordinates are being shared with you."
   );
-  const [emergencyContacts, setEmergencyContacts] = useState(initialEmergencyContacts);
-  const [chatHistory, setChatHistory] = useState(initialChatHistory);
-  const [journeys, setJourneys] = useState(initialJourneys);
-  const [recentActivity, setRecentActivity] = useState(initialRecentActivity);
+  const [emergencyContacts, setEmergencyContacts] = useState([]);
+  const [chatHistory, setChatHistory] = useState({});
+  const [journeys, setJourneys] = useState([]);
+  const [recentActivity, setRecentActivity] = useState([]);
   const [isRealAuth, setIsRealAuth] = useState(false);
   const [authLoading, setAuthLoading] = useState(!!localStorage.getItem('access_token'));
   const [incomingRequests, setIncomingRequests] = useState([]);
@@ -200,8 +202,15 @@ export const SafetyProvider = ({ children }) => {
       await recoverActiveSession();
       addActivity("Sync Complete", "Loaded user credentials and journeys from database");
     } catch (err) {
-      console.error("Failed loading backend credentials, falling back to mock guest profile:", err);
-      await logout();
+      console.error("Error loading backend data:", err);
+      const isAuthError = err.response && (err.response.status === 401 || err.response.status === 403);
+      if (isAuthError) {
+        console.warn("Authentication failed, logging out.");
+        await logout();
+      } else {
+        console.warn("Temporary network or server error encountered.");
+        alert("Unable to load your data. Please check your network connection and try again.");
+      }
     } finally {
       setAuthLoading(false);
     }
@@ -243,17 +252,19 @@ export const SafetyProvider = ({ children }) => {
     localStorage.removeItem('access_token');
     localStorage.removeItem('user_id');
     localStorage.removeItem('user_name');
-    setUser(initialUser);
-    setCompanions(initialCompanions);
+    setUser(emptyUser);
+    setCompanions([]);
     setMatchedCompanion(null);
     setActiveJourney(null);
     setActiveTrackingSession(null);
     setTrackingRole(null);
     setIsSharingLocation(false);
     setSosActivated(false);
-    setJourneys(initialJourneys);
-    setEmergencyContacts(initialEmergencyContacts);
-    setChatHistory(initialChatHistory);
+    setJourneys([]);
+    setEmergencyContacts([]);
+    setChatHistory({});
+    setRecentActivity([]);
+    setRatingsSubmitted([]);
     setIsRealAuth(false);
     setAuthLoading(false);
     setIncomingRequests([]);
@@ -264,7 +275,7 @@ export const SafetyProvider = ({ children }) => {
       } catch (e) {}
       setWs(null);
     }
-    addActivity("Logged Out", "Switched back to simulated commuter dashboard");
+    addActivity("Logged Out", "Successfully signed out of profile session");
   };
 
   // Emergency Contacts CRUD
@@ -591,19 +602,27 @@ export const SafetyProvider = ({ children }) => {
 
   // Rating Submission
   const submitRating = async (companionName, stars, experience, feedback) => {
-    const companion = companions.find(c => c.name === companionName) || matchedCompanion;
-    const companionId = companion?.id;
-    const journeyId = activeJourney?.id || null;
-
-    if (isRealAuth && companionId) {
+    if (isRealAuth && matchedCompanion) {
       try {
-        await api.post('/ratings', {
+        const companionId = matchedCompanion.id;
+        const journeyId = activeJourney?.id || "65cc1234567890abcdef1234";
+        const res = await api.post('/ratings', {
           companion_id: companionId,
           journey_id: journeyId,
           rating: stars,
           review: feedback,
           tags: [experience]
         });
+        
+        const feedbackRecord = {
+          id: res.data.id || `rating_${Date.now()}`,
+          companionName,
+          stars,
+          experience,
+          feedback,
+          date: new Date().toLocaleDateString('en-GB')
+        };
+        setRatingsSubmitted(prev => [feedbackRecord, ...prev]);
         addActivity("Rating Submitted", `Rated companion ${companionName} ${stars} Stars`);
       } catch (err) {
         console.error("Failed submitting rating:", err);
@@ -629,16 +648,7 @@ export const SafetyProvider = ({ children }) => {
     }
   };
 
-  const [ratingsSubmitted, setRatingsSubmitted] = useState([
-    {
-      id: "rating_pre1",
-      companionName: "Riya Mehta",
-      stars: 5,
-      experience: "Very Good",
-      feedback: "Riya arrived exactly on time near the canteen. We shared an auto rickshaw safely.",
-      date: "12/08/2026"
-    }
-  ]);
+  const [ratingsSubmitted, setRatingsSubmitted] = useState([]);
 
   const [feedbacks, setFeedbacks] = useState([
     {

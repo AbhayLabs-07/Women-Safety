@@ -37,6 +37,8 @@ async def seed_test_users():
             "emergency_contacts": [],
             "average_rating": 4.8,
             "total_ratings": 5,
+            "is_online": True,
+            "last_seen": datetime.now(timezone.utc),
             "created_at": datetime.now(timezone.utc)
         }
         
@@ -50,6 +52,8 @@ async def seed_test_users():
             "emergency_contacts": [],
             "average_rating": 4.9,
             "total_ratings": 8,
+            "is_online": True,
+            "last_seen": datetime.now(timezone.utc),
             "created_at": datetime.now(timezone.utc)
         }
         
@@ -224,6 +228,50 @@ def test_station_resolver():
 
 async def test_chat():
     print("\n=== 5. CHAT SYSTEM ===")
+    # Programmatically accept match and request between TCET001 and TCET002 so chat is authorized
+    try:
+        await connect_to_mongo()
+        db = get_database()
+        all_matches = await db.matches.find({}).to_list(length=100)
+        print(f"DEBUG: Found {len(all_matches)} matches in DB:")
+        for m in all_matches:
+            print(f"  - user_1: {m.get('user_1_id')} ({type(m.get('user_1_id'))}), user_2: {m.get('user_2_id')} ({type(m.get('user_2_id'))}), status: {m.get('status')}")
+            
+        up_res = await db.matches.update_many(
+            {
+                "$or": [
+                    {"user_1_id": "TCET001", "user_2_id": "TCET002"},
+                    {"user_1_id": "TCET002", "user_2_id": "TCET001"}
+                ]
+            },
+            {"$set": {"status": "ACCEPTED"}}
+        )
+        print(f"DEBUG: Updated {up_res.modified_count} matches.")
+        
+        # Upsert companion request with accepted status
+        req_res = await db.companion_requests.update_one(
+            {
+                "$or": [
+                    {"sender_id": "TCET001", "receiver_id": "TCET002"},
+                    {"sender_id": "TCET002", "receiver_id": "TCET001"}
+                ]
+            },
+            {
+                "$set": {
+                    "sender_id": "TCET001",
+                    "receiver_id": "TCET002",
+                    "status": "accepted",
+                    "created_at": datetime.now(timezone.utc)
+                }
+            },
+            upsert=True
+        )
+        print(f"DEBUG: Companion request accepted/upserted.")
+    except Exception as e:
+        print(f"Warning: failed to programmatically accept match: {e}")
+    finally:
+        await close_mongo_connection()
+
     async with httpx.AsyncClient() as client:
         t1_res = await client.post(f"{BASE_URL}/auth/login", json={"user_id": "TCET001", "password": "password123"})
         t2_res = await client.post(f"{BASE_URL}/auth/login", json={"user_id": "TCET002", "password": "password123"})

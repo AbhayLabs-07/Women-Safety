@@ -6,6 +6,7 @@ from fastapi import HTTPException, status
 from app.database.mongo import get_database
 from app.models.match import MatchResponse
 from app.services.journey_service import JourneyService
+from app.config import settings
 import sys
 import os
 is_testing = "pytest" in sys.modules or any("test" in arg for arg in sys.argv)
@@ -158,12 +159,18 @@ class MatchingService:
                 comp_last_seen = None
                 if companion:
                     comp_last_seen = companion.get("last_seen")
+                    comp_id = companion.get("user_id", "")
+                    is_demo_comp = settings.DEMO_MODE and comp_id.startswith("TCET") and len(comp_id) == 7 and comp_id[4:].isdigit() and 1 <= int(comp_id[4:]) <= 25
+                    
                     if companion.get("is_online", False) and comp_last_seen:
-                        if comp_last_seen.tzinfo is not None:
-                            comp_last_seen = comp_last_seen.astimezone(timezone.utc).replace(tzinfo=None)
-                        now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
-                        if now_naive - comp_last_seen < timedelta(seconds=30):
+                        if is_demo_comp:
                             comp_online = True
+                        else:
+                            if comp_last_seen.tzinfo is not None:
+                                comp_last_seen = comp_last_seen.astimezone(timezone.utc).replace(tzinfo=None)
+                            now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
+                            if now_naive - comp_last_seen < timedelta(seconds=30):
+                                comp_online = True
 
                 # Check if match record already exists between these 2 journeys
                 match_filter = {
@@ -242,12 +249,18 @@ class MatchingService:
             comp_last_seen = None
             if companion:
                 comp_last_seen = companion.get("last_seen")
+                comp_id = companion.get("user_id", "")
+                is_demo_comp = settings.DEMO_MODE and comp_id.startswith("TCET") and len(comp_id) == 7 and comp_id[4:].isdigit() and 1 <= int(comp_id[4:]) <= 25
+                
                 if companion.get("is_online", False) and comp_last_seen:
-                    if comp_last_seen.tzinfo is not None:
-                        comp_last_seen = comp_last_seen.astimezone(timezone.utc).replace(tzinfo=None)
-                    now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
-                    if now_naive - comp_last_seen < timedelta(seconds=30):
+                    if is_demo_comp:
                         comp_online = True
+                    else:
+                        if comp_last_seen.tzinfo is not None:
+                            comp_last_seen = comp_last_seen.astimezone(timezone.utc).replace(tzinfo=None)
+                        now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
+                        if now_naive - comp_last_seen < timedelta(seconds=30):
+                            comp_online = True
 
             match_status = d.get("status", "PENDING")
             # Skip matches if they are offline, unless they are already ACCEPTED companions

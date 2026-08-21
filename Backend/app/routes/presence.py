@@ -96,16 +96,18 @@ async def websocket_endpoint(websocket: WebSocket, token: str = Query(None)):
         manager.disconnect(user_id, websocket)
         # Check if user has no more open connections before marking offline
         if user_id not in manager.active_connections:
-            await db.users.update_one(
-                {"user_id": user_id},
-                {"$set": {"is_online": False, "last_seen": datetime.now(timezone.utc)}}
-            )
-            await manager.broadcast({
-                "type": "presence_change",
-                "user_id": user_id,
-                "status": "offline"
-            })
-            print(f"[WS DISCONNECT] User {user_id} is offline.")
+            is_demo_user = settings.DEMO_MODE and user_id.startswith("TCET") and len(user_id) == 7 and user_id[4:].isdigit() and 1 <= int(user_id[4:]) <= 25
+            if not is_demo_user:
+                await db.users.update_one(
+                    {"user_id": user_id},
+                    {"$set": {"is_online": False, "last_seen": datetime.now(timezone.utc)}}
+                )
+                await manager.broadcast({
+                    "type": "presence_change",
+                    "user_id": user_id,
+                    "status": "offline"
+                })
+                print(f"[WS DISCONNECT] User {user_id} is offline.")
     except Exception as e:
         print(f"[WS ERROR] User {user_id} error: {e}")
         manager.disconnect(user_id, websocket)
@@ -170,10 +172,14 @@ async def presence_cleanup_loop():
             if db is not None:
                 # Find users who are marked online but haven't sent heartbeat in 30 seconds
                 cutoff = datetime.now(timezone.utc) - timedelta(seconds=30)
-                cursor = db.users.find({
+                query = {
                     "is_online": True,
                     "last_seen": {"$lt": cutoff}
-                })
+                }
+                if settings.DEMO_MODE:
+                    demo_ids = [f"TCET{i:03d}" for i in range(1, 26)]
+                    query["user_id"] = {"$nin": demo_ids}
+                cursor = db.users.find(query)
                 offline_users = await cursor.to_list(length=100)
                 for u in offline_users:
                     user_id = u["user_id"]
