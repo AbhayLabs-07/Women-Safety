@@ -233,8 +233,19 @@ class MatchingService:
     @staticmethod
     async def get_user_matches(user_id: str) -> List[MatchResponse]:
         db = get_database()
+        
+        # Retrieve the user's active journey to scope matching results
+        active_journey = await db.journeys.find_one({"user_id": user_id, "is_active": True})
+        if not active_journey:
+            return []
+            
+        journey_id = str(active_journey["_id"])
+        
         cursor = db.matches.find({
-            "$or": [{"user_1_id": user_id}, {"user_2_id": user_id}]
+            "$or": [
+                {"user_1_id": user_id, "journey_1_id": journey_id},
+                {"user_2_id": user_id, "journey_2_id": journey_id}
+            ]
         }).sort("compatibility_score", -1)
 
         docs = await cursor.to_list(length=100)

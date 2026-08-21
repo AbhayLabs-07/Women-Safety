@@ -32,6 +32,12 @@ class JourneyService:
     async def create_journey(user_id: str, journey_in: JourneyCreate) -> JourneyResponse:
         db = get_database()
         
+        # Deactivate any existing active journeys for this user
+        await db.journeys.update_many(
+            {"user_id": user_id, "is_active": True},
+            {"$set": {"is_active": False}}
+        )
+
         # Prepare document
         doc = {
             "user_id": user_id,
