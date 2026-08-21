@@ -274,6 +274,13 @@ class MatchingService:
             if companion_id in seen_companions:
                 continue
             seen_companions.add(companion_id)
+            
+            # Verify that the companion's journey is still active
+            comp_journey_id = d["journey_2_id"] if d["user_1_id"] == user_id else d["journey_1_id"]
+            comp_journey = await db.journeys.find_one({"_id": ObjectId(comp_journey_id)})
+            if not comp_journey or not comp_journey.get("is_active", False):
+                continue
+
             companion = await db.users.find_one({"user_id": companion_id})
             companion_name = companion.get("name", "Companion User") if companion else "Companion User"
             companion_rating = companion.get("average_rating", 5.0) if companion else 5.0
