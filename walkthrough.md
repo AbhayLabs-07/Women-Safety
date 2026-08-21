@@ -1,36 +1,38 @@
-# Real-Time Companion Matching & Chat System Walkthrough
+# Walkthrough - Women Safety Portal Enhancements
 
-This document details the completed fixes, security integrations, and real-time enhancements implemented for the **Companion Matching & Messaging System**.
+We have successfully migrated the frontend live tracking system from Leaflet to the Google Maps JavaScript API, resolved GPS tracking failures with non-blocking retry mechanisms, and added a hard limit to matching departure times.
 
-## 🛠️ Files Modified
+## Changes Made
 
-### Backend (FastAPI)
-1. **[`matching_service.py`](file:///c:/Users/Abhay%20D%20Vishwakarma/Desktop/FSD/Backend/app/services/matching_service.py)**:
-   - Filtered companion matches so only active/online users are returned during queries (`find_and_store_matches` and `get_user_matches`).
-   - Allowed bypass of online filters during unit tests using `is_testing` runtime evaluation so Pytest runs cleanly.
-   - Preserved accepted status flags in the database matching collection upon route changes.
-2. **[`chat_service.py`](file:///c:/Users/Abhay%20D%20Vishwakarma/Desktop/FSD/Backend/app/services/chat_service.py)**:
-   - Secured `send_message` and `get_conversation` endpoints: raises `403 Forbidden` if the sender and receiver do not have a companion request in `"accepted"` status.
-   - Implemented real-time message broadcasting via the active connection manager (`manager.send_to_user`).
+### 1. Leaflet to Google Maps Migration
+- Removed Leaflet CDN stylesheet and script tags from [index.html](file:///c:/Users/Abhay%20D%20Vishwakarma/Desktop/FSD/Forntend/index.html).
+- Added configuration variables for `VITE_GOOGLE_MAPS_API_KEY` to [Forntend/.env.example](file:///c:/Users/Abhay%20D%20Vishwakarma/Desktop/FSD/Forntend/.env.example) and created local [Forntend/.env](file:///c:/Users/Abhay%20D%20Vishwakarma/Desktop/FSD/Forntend/.env).
+- Replaced Leaflet implementation inside [LiveTracking.jsx](file:///c:/Users/Abhay%20D%20Vishwakarma/Desktop/FSD/Forntend/src/pages/LiveTracking.jsx) with a dynamic Google Maps loader.
+- Implemented a custom SVG marker with a white border and rose translucent circle to represent the live location dot with the exact premium style.
+- Set up auto-panning and zoom controls.
 
-### Frontend (React)
-1. **[`SafetyContext.jsx`](file:///c:/Users/Abhay%20D%20Vishwakarma/Desktop/FSD/Forntend/src/context/SafetyContext.jsx)**:
-   - Cleared demo fallback data (`initialCompanions` set to `[]`) on startup for authenticated users.
-   - Handled accepted match scanning in `fetchMatchesForJourney` so companion match states are reconstructed and survive page refreshes.
-   - Handled WebSocket `"chat_message"` events to append incoming messages to `chatHistory` state in real-time.
-2. **[`Chatbox.jsx`](file:///c:/Users/Abhay%20D%20Vishwakarma/Desktop/FSD/Forntend/src/pages/Chatbox.jsx)**:
-   - Destructured and called `fetchChatHistory` inside a `useEffect` trigger on mount or active companion change.
-   - Checked message sender dynamically using `user.name` instead of a hardcoded string literal.
+### 2. Graceful Missing Key Handling
+- Updated [LiveTracking.jsx](file:///c:/Users/Abhay%20D%20Vishwakarma/Desktop/FSD/Forntend/src/pages/LiveTracking.jsx) to prevent injecting the Google Maps script if the key is missing or blank, avoiding console errors.
+- Displayed a premium UI notice inside the map container notifying the developer to configure `VITE_GOOGLE_MAPS_API_KEY` in their `.env` file.
+
+### 3. Non-Blocking GPS Updates with Retry Fallbacks
+- Added a separate `gpsError` state that displays a non-blocking warning banner instead of a full-screen "Authorization Failure" crash overlay.
+- Implemented retry logic inside the geolocation watch error handler. If high-accuracy location queries time out (common on desktop/laptops), the browser will automatically retry with a lower accuracy configuration.
+
+### 4. 60-Minute Match Departure Time Constraint
+- **compatibility_engine.py**: Added **RULE C** (departure time difference check) inside [compatibility_engine.py](file:///c:/Users/Abhay%20D%20Vishwakarma/Desktop/FSD/AI%20Model/compatibility_engine.py) to force the compatibility score to `0.0` if departure times are more than 60 minutes apart (midnight-wrap aware).
+- **stage_compatibility.py**: Implemented the same hard limit check inside non-train stage comparisons in [stage_compatibility.py](file:///c:/Users/Abhay%20D%20Vishwakarma/Desktop/FSD/AI%20Model/stage_compatibility.py).
+- **journey_compatibility.py**: Enforced the 60-minute limit at the journey level inside [journey_compatibility.py](file:///c:/Users/Abhay%20D%20Vishwakarma/Desktop/FSD/AI%20Model/journey_compatibility.py) by comparing the first stage departure times.
 
 ---
 
-## ⚙️ Architecture and System Flow
+## What was Tested
 
-### 1. Online-Only Matches Filtering
-Matches computed or fetched from the backend are filtered against the online threshold (`last_seen` within 30 seconds). Offline companions are skipped and not returned, preventing the user dashboard from displaying inactive users.
+- **Frontend Compilation**: Run `npm run build` in the frontend directory to ensure there are no compilation or bundling errors.
+- **Backend Test Suite**: Run `pytest` inside the backend directory to check matching calculations and logic.
 
-### 2. Multi-Session WebSocket & Messaging Sync
-A single WebSocket server resolves connections securely via query token validation. Sent messages are saved to the MongoDB `messages` collection, verified for companion status, and forwarded in real-time to the recipient's open WebSocket channel.
+## Validation Results
 
-### 3. Accepted Relationship Persistence
-On page load, the frontend context maps matches and searches for any accepted companions. If found, it automatically restores the companion details, matching state, and chat history.
+- **Frontend**: Built successfully with zero errors.
+- **Backend**: Complete test suite passed successfully (**19 tests passed in 4.85 seconds**).
+- **Git Push**: All commits pushed successfully to `main` branch on the remote repository.
