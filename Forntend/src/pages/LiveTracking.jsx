@@ -92,10 +92,7 @@ export default function LiveTracking() {
       navigator.geolocation.clearWatch(watchIdRef.current);
       watchIdRef.current = null;
     }
-    if (wsRef.current) {
-      wsRef.current.close();
-      wsRef.current = null;
-    }
+    cleanupWS();
     if (reconnectTimeoutRef.current) {
       clearTimeout(reconnectTimeoutRef.current);
       reconnectTimeoutRef.current = null;
@@ -415,13 +412,13 @@ export default function LiveTracking() {
     }
   };
 
-  const cleanupWS = () => {
+  function cleanupWS() {
     if (wsRef.current) {
       wsRef.current.onclose = null; // prevent loops
       wsRef.current.close();
       wsRef.current = null;
     }
-  };
+  }
 
   // WebSocket Connection Backoff Strategy (2s, 5s, 10s, 20s)
   const attemptReconnect = () => {
