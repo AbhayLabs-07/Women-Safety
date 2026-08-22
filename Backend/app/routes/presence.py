@@ -163,6 +163,31 @@ async def presence_logout(current_user: dict = Depends(get_current_user)):
     return {"status": "ok"}
 
 
+@router.get("/stats", summary="Get real-time presence and safety statistics")
+async def get_safety_stats():
+    db = get_database()
+    active_users = await db.users.count_documents({"is_online": True})
+    verified_students = await db.users.count_documents({})
+    completed_journeys = await db.journeys.count_documents({"is_active": False})
+    
+    # Calculate average rating
+    pipeline = [
+        {"$group": {"_id": None, "avg_rating": {"$avg": "$average_rating"}}}
+    ]
+    avg_rating_cursor = db.users.aggregate(pipeline)
+    avg_rating_list = await avg_rating_cursor.to_list(length=1)
+    avg_rating = 4.8
+    if avg_rating_list and avg_rating_list[0]["avg_rating"] is not None:
+        avg_rating = round(avg_rating_list[0]["avg_rating"], 1)
+        
+    return {
+        "active_users": active_users,
+        "verified_students": verified_students,
+        "completed_journeys": completed_journeys,
+        "average_rating": f"{avg_rating} / 5"
+    }
+
+
 # Periodic offline cleanup background loop (runs in FastAPI lifespan context)
 async def presence_cleanup_loop():
     while True:

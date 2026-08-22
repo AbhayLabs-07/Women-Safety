@@ -20,7 +20,7 @@ import {
   Sparkles,
   Send
 } from 'lucide-react';
-import { useSafety } from '../context/SafetyContext';
+import { useSafety, api } from '../context/SafetyContext';
 import Modal from '../components/Modal';
 
 const convertTo24Hour = (h, m, ampm) => {
@@ -44,12 +44,7 @@ const parse24Hour = (time24) => {
   return { hr: String(h).padStart(2, '0'), min: min.padStart(2, '0'), ampm };
 };
 
-const STATS = [
-  { label: "Active users", value: "1,248", icon: Users },
-  { label: "Verified students", value: "980", icon: ShieldCheck },
-  { label: "Journeys completed safely", value: "3,410", icon: Route },
-  { label: "Avg. companion rating", value: "4.8 / 5", icon: Star },
-];
+
 
 function StatCard({ icon: Icon, label, value }) {
   return (
@@ -94,6 +89,34 @@ export default function Dashboard() {
     showToast
   } = useSafety();
   const navigate = useNavigate();
+
+  const [statsData, setStatsData] = useState({
+    active_users: 0,
+    verified_students: 0,
+    completed_journeys: 0,
+    average_rating: "4.8 / 5"
+  });
+
+  useEffect(() => {
+    const fetchStats = async () => {
+      try {
+        const res = await api.get('/presence/stats');
+        setStatsData(res.data);
+      } catch (err) {
+        console.error("Failed to fetch safety dashboard stats:", err);
+      }
+    };
+    fetchStats();
+    const interval = setInterval(fetchStats, 10000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const dynamicStats = [
+    { label: "Active users", value: String(statsData.active_users), icon: Users },
+    { label: "Verified students", value: String(statsData.verified_students), icon: ShieldCheck },
+    { label: "Journeys completed safely", value: String(statsData.completed_journeys), icon: Route },
+    { label: "Avg. companion rating", value: statsData.average_rating, icon: Star },
+  ];
 
   // Multi-Stage Route State for Companion Mode
   const [stages, setStages] = useState([
@@ -271,7 +294,7 @@ export default function Dashboard() {
 
       {/* Stats Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        {STATS.map((s) => (
+        {dynamicStats.map((s) => (
           <StatCard key={s.label} {...s} />
         ))}
       </div>

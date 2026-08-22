@@ -43,6 +43,7 @@ class JourneyResponse(BaseModel):
     longitude: Optional[float] = None
     location_timestamp: Optional[datetime] = None
     public_tracking_token: Optional[str] = None
+    companion: Optional[str] = None
 
     class Config:
         populate_by_name = True

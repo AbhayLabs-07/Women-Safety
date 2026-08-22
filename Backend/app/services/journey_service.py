@@ -6,7 +6,7 @@ from app.database.mongo import get_database
 from app.models.journey import JourneyCreate, JourneyUpdate, JourneyResponse
 
 
-def format_journey(doc: dict) -> JourneyResponse:
+def format_journey(doc: dict, companion_name: Optional[str] = None) -> JourneyResponse:
     segments = []
     for s in doc.get("segments", []):
         segments.append({
@@ -29,7 +29,8 @@ def format_journey(doc: dict) -> JourneyResponse:
         latitude=doc.get("latitude"),
         longitude=doc.get("longitude"),
         location_timestamp=doc.get("location_timestamp"),
-        public_tracking_token=doc.get("public_tracking_token")
+        public_tracking_token=doc.get("public_tracking_token"),
+        companion=companion_name or doc.get("companion")
     )
 
 
@@ -69,14 +70,49 @@ class JourneyService:
         if not doc:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Journey not found")
         
-        return format_journey(doc)
+        companion_name = "None"
+        match = await db.matches.find_one({
+            "status": "ACCEPTED",
+            "$or": [
+                {"journey_1_id": journey_id},
+                {"journey_2_id": journey_id}
+            ]
+        })
+        if match:
+            comp_user_id = match["user_2_id"] if match["user_1_id"] == doc["user_id"] else match["user_1_id"]
+            comp_user = await db.users.find_one({"user_id": comp_user_id})
+            if comp_user:
+                companion_name = comp_user.get("name", "Companion User")
+
+        return format_journey(doc, companion_name)
 
     @staticmethod
     async def get_user_journeys(user_id: str) -> List[JourneyResponse]:
         db = get_database()
         cursor = db.journeys.find({"user_id": user_id}).sort("created_at", -1)
         docs = await cursor.to_list(length=100)
-        return [format_journey(d) for d in docs]
+        
+        results = []
+        for d in docs:
+            j_id = str(d["_id"])
+            companion_name = "None"
+            
+            # Find matching completed or accepted match for historical reference
+            match = await db.matches.find_one({
+                "status": {"$in": ["ACCEPTED", "COMPLETED"]},
+                "$or": [
+                    {"journey_1_id": j_id},
+                    {"journey_2_id": j_id}
+                ]
+            })
+            if match:
+                comp_user_id = match["user_2_id"] if match["user_1_id"] == user_id else match["user_1_id"]
+                comp_user = await db.users.find_one({"user_id": comp_user_id})
+                if comp_user:
+                    companion_name = comp_user.get("name", "Companion User")
+            
+            results.append(format_journey(d, companion_name))
+        return results
 
     @staticmethod
     async def list_active_journeys(exclude_user_id: Optional[str] = None) -> List[dict]:
@@ -125,5 +161,39 @@ class JourneyService:
         if existing["user_id"] != user_id:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized to delete this journey")
 
-        await db.journeys.delete_one({"_id": ObjectId(journey_id)})
+        # 1. Clean up matches and chats before deactivating
+        match = await db.matches.find_one({
+            "status": "ACCEPTED",
+            "$or": [
+                {"journey_1_id": journey_id},
+                {"journey_2_id": journey_id}
+            ]
+        })
+        if match:
+            companion_id = match["user_2_id"] if match["user_1_id"] == user_id else match["user_1_id"]
+            
+            # Delete messages
+            await db.messages.delete_many({
+                "$or": [
+                    {"sender_id": user_id, "receiver_id": companion_id},
+                    {"sender_id": companion_id, "receiver_id": user_id}
+                ]
+            })
+            
+            # Delete companion requests
+            await db.companion_requests.delete_many({
+                "$or": [
+                    {"sender_id": user_id, "receiver_id": companion_id},
+                    {"sender_id": companion_id, "receiver_id": user_id}
+                ]
+            })
+            
+            # Mark match as COMPLETED
+            await db.matches.update_one(
+                {"_id": match["_id"]},
+                {"$set": {"status": "COMPLETED"}}
+            )
+
+        # 2. Deactivate the journey instead of hard deleting
+        await db.journeys.update_one({"_id": ObjectId(journey_id)}, {"$set": {"is_active": False}})
         return {"message": "Journey deleted successfully", "journey_id": journey_id}
