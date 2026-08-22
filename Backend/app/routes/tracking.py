@@ -119,6 +119,131 @@ async def generate_tracking_token(
     return TrackingTokenResponse(**token_data)
 
 
+@router.post("/{session_id}/sharing/start", response_model=TrackingSessionResponse, summary="Start sharing location / give consent")
+async def start_sharing(
+    session_id: str,
+    current_user: dict = Depends(get_current_user)
+):
+    user_id = current_user["user_id"]
+    db = get_database()
+    
+    session = await db.live_tracking_sessions.find_one({"session_id": session_id})
+    if not session:
+        raise HTTPException(status_code=404, detail="Tracking session not found")
+        
+    if session["user_id"] != user_id and session["companion_id"] != user_id:
+        raise HTTPException(status_code=403, detail="Not authorized for this session")
+        
+    field = "user_location_sharing" if user_id == session["user_id"] else "companion_location_sharing"
+    
+    await db.live_tracking_sessions.update_one(
+        {"session_id": session_id},
+        {"$set": {field: True}}
+    )
+    
+    updated_session = await db.live_tracking_sessions.find_one({"session_id": session_id})
+    
+    # Broadcast consent status change
+    await tracking_manager.broadcast_to_session(
+        session_id=session_id,
+        sender_id=user_id,
+        message={
+            "type": "sharing_status_update",
+            "session_id": session_id,
+            "user_location_sharing": updated_session.get("user_location_sharing", False),
+            "companion_location_sharing": updated_session.get("companion_location_sharing", False)
+        }
+    )
+    
+    return TrackingSessionResponse(**updated_session)
+
+
+@router.post("/{session_id}/sharing/stop", response_model=TrackingSessionResponse, summary="Stop sharing location / revoke consent")
+async def stop_sharing(
+    session_id: str,
+    current_user: dict = Depends(get_current_user)
+):
+    user_id = current_user["user_id"]
+    db = get_database()
+    
+    session = await db.live_tracking_sessions.find_one({"session_id": session_id})
+    if not session:
+        raise HTTPException(status_code=404, detail="Tracking session not found")
+        
+    if session["user_id"] != user_id and session["companion_id"] != user_id:
+        raise HTTPException(status_code=403, detail="Not authorized for this session")
+        
+    field = "user_location_sharing" if user_id == session["user_id"] else "companion_location_sharing"
+    
+    await db.live_tracking_sessions.update_one(
+        {"session_id": session_id},
+        {"$set": {field: False}}
+    )
+    
+    updated_session = await db.live_tracking_sessions.find_one({"session_id": session_id})
+    
+    # Broadcast consent status change
+    await tracking_manager.broadcast_to_session(
+        session_id=session_id,
+        sender_id=user_id,
+        message={
+            "type": "sharing_status_update",
+            "session_id": session_id,
+            "user_location_sharing": updated_session.get("user_location_sharing", False),
+            "companion_location_sharing": updated_session.get("companion_location_sharing", False)
+        }
+    )
+    
+    return TrackingSessionResponse(**updated_session)
+
+
+@router.post("/{session_id}/meeting-point", response_model=TrackingSessionResponse, summary="Set custom meeting point")
+async def set_meeting_point(
+    session_id: str,
+    meeting_point: dict,
+    current_user: dict = Depends(get_current_user)
+):
+    user_id = current_user["user_id"]
+    db = get_database()
+    
+    session = await db.live_tracking_sessions.find_one({"session_id": session_id})
+    if not session:
+        raise HTTPException(status_code=404, detail="Tracking session not found")
+        
+    if session["user_id"] != user_id and session["companion_id"] != user_id:
+        raise HTTPException(status_code=403, detail="Not authorized for this session")
+        
+    lat = meeting_point.get("latitude")
+    lng = meeting_point.get("longitude")
+    if lat is None or lng is None:
+        raise HTTPException(status_code=400, detail="Invalid coordinates")
+        
+    if not (-90.0 <= lat <= 90.0) or not (-180.0 <= lng <= 180.0):
+        raise HTTPException(status_code=400, detail="Coordinates out of range")
+        
+    mp_doc = {"latitude": lat, "longitude": lng}
+    
+    await db.live_tracking_sessions.update_one(
+        {"session_id": session_id},
+        {"$set": {"meeting_point": mp_doc}}
+    )
+    
+    updated_session = await db.live_tracking_sessions.find_one({"session_id": session_id})
+    
+    # Broadcast meeting point update
+    await tracking_manager.broadcast_to_session(
+        session_id=session_id,
+        sender_id=user_id,
+        message={
+            "type": "meeting_point_update",
+            "session_id": session_id,
+            "meeting_point": mp_doc
+        }
+    )
+    
+    return TrackingSessionResponse(**updated_session)
+
+
 @router.websocket("/ws/{session_id}")
 async def tracking_websocket_endpoint(websocket: WebSocket, session_id: str, token: str = Query(None)):
     # Verify temporary single-use tracking token
@@ -149,42 +274,51 @@ async def tracking_websocket_endpoint(websocket: WebSocket, session_id: str, tok
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
 
+    # Verify user belongs to this session
+    if session["user_id"] != user_id and session["companion_id"] != user_id:
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
+
     # Connect WebSocket in manager
     await tracking_manager.connect(session_id, user_id, websocket)
 
     try:
-        if user_id == session["user_id"]:
-            # Owner loop: receives and processes coordinates updates
-            while True:
-                data = await websocket.receive_json()
+        while True:
+            data = await websocket.receive_json()
+            
+            # Re-fetch session to get up-to-date consent and status
+            session = await db.live_tracking_sessions.find_one({"session_id": session_id})
+            if not session or session["status"] != "ACTIVE":
+                break
                 
-                # Parse & Validate LocationUpdate schema
-                try:
-                    loc = LocationUpdate(**data)
-                except Exception:
-                    # Ignore malformed or validation failed payloads (privacy logging respected: NO GPS data printed)
-                    continue
+            # Verify if user has permission to publish location (i.e. has given consent)
+            is_owner = (user_id == session["user_id"])
+            sharing_enabled = session.get("user_location_sharing", True) if is_owner else session.get("companion_location_sharing", True)
+            
+            if not sharing_enabled:
+                # Ignore payloads without consent (GPS coordinates not stored or logged)
+                continue
 
-                # Save coordinate in MongoDB
-                await TrackingService.update_location(session_id, user_id, loc)
+            # Parse & Validate LocationUpdate schema
+            try:
+                loc = LocationUpdate(**data)
+            except Exception:
+                continue
 
-                # Broadcast location update to other subscribers (i.e. authorized companion)
-                # PRIVACY PRESERVED: Raw details only go to companion, no logging of coordinates
-                await tracking_manager.broadcast_to_session(
-                    session_id=session_id,
-                    sender_id=user_id,
-                    message={
-                        "type": "location_update",
-                        "session_id": session_id,
-                        "user_id": user_id,
-                        "location": loc.model_dump()
-                    }
-                )
-        else:
-            # Companion loop: keeps socket open to receive notifications from owner
-            while True:
-                # Discard any client messages sent by the companion
-                await websocket.receive_text()
+            # Save coordinate in MongoDB
+            await TrackingService.update_location_for_user(session_id, user_id, loc)
+
+            # Broadcast location update to other subscribers
+            await tracking_manager.broadcast_to_session(
+                session_id=session_id,
+                sender_id=user_id,
+                message={
+                    "type": "location_update",
+                    "session_id": session_id,
+                    "user_id": user_id,
+                    "location": loc.model_dump()
+                }
+            )
     except WebSocketDisconnect:
         tracking_manager.disconnect(session_id, websocket)
     except Exception:

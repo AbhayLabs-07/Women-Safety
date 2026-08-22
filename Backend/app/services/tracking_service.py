@@ -38,6 +38,13 @@ class TrackingService:
             "started_at": datetime.now(timezone.utc),
             "ended_at": None,
             "destination": destination,
+            "user_location": None,
+            "companion_location": None,
+            "user_location_updated_at": None,
+            "companion_location_updated_at": None,
+            "meeting_point": None,
+            "user_location_sharing": False,
+            "companion_location_sharing": False,
             "last_location": None,
             "last_location_at": None,
         }
@@ -139,24 +146,42 @@ class TrackingService:
                 detail="Tracking session not found",
             )
 
-        if session["user_id"] != current_user_id:
+        if (
+            session["user_id"] != current_user_id
+            and session["companion_id"] != current_user_id
+        ):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Only the location owner can stop sharing location",
+                detail="Only session participants can end the meeting",
             )
 
+        now_time = datetime.now(timezone.utc)
         await db.live_tracking_sessions.update_one(
             {"session_id": session_id},
             {
                 "$set": {
                     "status": "COMPLETED",
-                    "ended_at": datetime.now(timezone.utc),
+                    "ended_at": now_time,
+                    "user_location": None,
+                    "companion_location": None,
+                    "user_location_updated_at": None,
+                    "companion_location_updated_at": None,
+                    "meeting_point": None,
+                    "last_location": None,
+                    "last_location_at": None,
                 }
             },
         )
 
         session["status"] = "COMPLETED"
-        session["ended_at"] = datetime.now(timezone.utc)
+        session["ended_at"] = now_time
+        session["user_location"] = None
+        session["companion_location"] = None
+        session["user_location_updated_at"] = None
+        session["companion_location_updated_at"] = None
+        session["meeting_point"] = None
+        session["last_location"] = None
+        session["last_location_at"] = None
         return session
 
     @staticmethod
@@ -223,6 +248,12 @@ class TrackingService:
     async def update_location(
         session_id: str, user_id: str, location_update: LocationUpdate
     ) -> dict:
+        return await TrackingService.update_location_for_user(session_id, user_id, location_update)
+
+    @staticmethod
+    async def update_location_for_user(
+        session_id: str, user_id: str, location_update: LocationUpdate
+    ) -> dict:
         db = get_database()
         session = await db.live_tracking_sessions.find_one({"session_id": session_id})
         if not session:
@@ -231,10 +262,10 @@ class TrackingService:
                 detail="Tracking session not found",
             )
 
-        if session["user_id"] != user_id:
+        if session["user_id"] != user_id and session["companion_id"] != user_id:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Only the location owner can update coordinates",
+                detail="Only the session participants can update coordinates",
             )
 
         if session["status"] != "ACTIVE":
@@ -245,17 +276,26 @@ class TrackingService:
 
         # Store only the latest location
         last_location = location_update.model_dump()
+        now_time = datetime.now(timezone.utc)
         
+        if user_id == session["user_id"]:
+            update_fields = {
+                "user_location": last_location,
+                "user_location_updated_at": now_time,
+                "last_location": last_location,
+                "last_location_at": now_time
+            }
+        else:
+            update_fields = {
+                "companion_location": last_location,
+                "companion_location_updated_at": now_time
+            }
+
         await db.live_tracking_sessions.update_one(
             {"session_id": session_id},
-            {
-                "$set": {
-                    "last_location": last_location,
-                    "last_location_at": datetime.now(timezone.utc),
-                }
-            },
+            {"$set": update_fields},
         )
 
-        session["last_location"] = last_location
-        session["last_location_at"] = datetime.now(timezone.utc)
+        for k, v in update_fields.items():
+            session[k] = v
         return session

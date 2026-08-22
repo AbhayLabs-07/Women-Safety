@@ -48,6 +48,13 @@ class TrackingSessionResponse(BaseModel):
     started_at: Optional[datetime] = None
     ended_at: Optional[datetime] = None
     destination: str
+    user_location: Optional[dict] = None
+    companion_location: Optional[dict] = None
+    user_location_updated_at: Optional[datetime] = None
+    companion_location_updated_at: Optional[datetime] = None
+    meeting_point: Optional[dict] = None
+    user_location_sharing: bool = False
+    companion_location_sharing: bool = False
     last_location: Optional[dict] = None
     last_location_at: Optional[datetime] = None
 

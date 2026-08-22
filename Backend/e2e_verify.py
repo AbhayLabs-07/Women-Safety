@@ -428,6 +428,15 @@ async def test_live_tracking():
         token_b = res_tok_b.json()["tracking_token"]
         print(f"[PASS] User B generated temporary tracking token")
 
+        # Give location consent for User A and User B
+        res_consent_a = await client.post(f"{BASE_URL}/tracking/{session_id}/sharing/start", headers=headers_a)
+        assert res_consent_a.status_code == 200
+        print(f"[PASS] User A consented to location sharing")
+
+        res_consent_b = await client.post(f"{BASE_URL}/tracking/{session_id}/sharing/start", headers=headers_b)
+        assert res_consent_b.status_code == 200
+        print(f"[PASS] User B consented to location sharing")
+
         # 6. Open WebSockets for User A and User B to simulate real-time coordination
         try:
             import websockets
