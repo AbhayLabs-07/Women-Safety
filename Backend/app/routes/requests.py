@@ -169,10 +169,8 @@ async def update_companion_request(
     db = get_database()
     user_id = current_user["user_id"]
 
-    if not ObjectId.is_valid(request_id):
-        raise HTTPException(status_code=400, detail="Invalid Request ID format")
-
-    request = await db.companion_requests.find_one({"_id": ObjectId(request_id)})
+    query_id = ObjectId(request_id) if ObjectId.is_valid(request_id) else request_id
+    request = await db.companion_requests.find_one({"_id": query_id})
     if not request:
         raise HTTPException(status_code=404, detail="Request not found")
 
@@ -192,7 +190,7 @@ async def update_companion_request(
         raise HTTPException(status_code=400, detail=f"Request is already {request['status']}")
 
     await db.companion_requests.update_one(
-        {"_id": ObjectId(request_id)},
+        {"_id": query_id},
         {"$set": {"status": new_status, "updated_at": datetime.now(timezone.utc)}}
     )
 
