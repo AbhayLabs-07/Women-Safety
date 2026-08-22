@@ -70,8 +70,14 @@ export default function PublicTracking() {
   useEffect(() => {
     window.gm_authFailure = () => {
       console.warn("Google Maps authentication failed. Falling back to Leaflet Map.");
+      window.googleMapsAuthFailed = true;
       setUseLeafletFallback(true);
     };
+
+    if (window.googleMapsAuthFailed) {
+      setUseLeafletFallback(true);
+      return;
+    }
 
     if (window.google && window.google.maps) {
       setMapsLoaded(true);
@@ -91,12 +97,16 @@ export default function PublicTracking() {
     const script = document.createElement('script');
     script.id = 'google-maps-api-script';
     script.src = apiKey 
-      ? `https://maps.googleapis.com/maps/api/js?key=${apiKey}`
-      : `https://maps.googleapis.com/maps/api/js`;
+      ? `https://maps.googleapis.com/maps/api/js?key=${apiKey}&loading=async`
+      : `https://maps.googleapis.com/maps/api/js?loading=async`;
     script.async = true;
     script.defer = true;
     script.onload = () => setMapsLoaded(true);
-    script.onerror = (e) => console.error("Google Maps failed to load", e);
+    script.onerror = (e) => {
+      console.error("Google Maps failed to load", e);
+      window.googleMapsAuthFailed = true;
+      setUseLeafletFallback(true);
+    };
     document.head.appendChild(script);
   }, []);
 
@@ -108,51 +118,57 @@ export default function PublicTracking() {
       const initialLat = locationData?.latitude || 19.2056;
       const initialLng = locationData?.longitude || 72.8656;
 
-      mapInstance.current = new window.google.maps.Map(mapRef.current, {
-        center: { lat: initialLat, lng: initialLng },
-        zoom: 16,
-        mapTypeControl: false,
-        fullscreenControl: false,
-        streetViewControl: false,
-        zoomControl: true,
-        styles: [
-          {
-            "featureType": "all",
-            "elementType": "labels.text.fill",
-            "stylers": [{ "color": "#7c93a3" }]
-          },
-          {
-            "featureType": "administrative.country",
-            "elementType": "geometry.stroke",
-            "stylers": [{ "color": "#e0e0e0" }]
-          },
-          {
-            "featureType": "landscape",
-            "elementType": "geometry.fill",
-            "stylers": [{ "color": "#f8f9fa" }]
-          },
-          {
-            "featureType": "poi",
-            "elementType": "geometry.fill",
-            "stylers": [{ "color": "#f1f3f4" }]
-          },
-          {
-            "featureType": "road",
-            "elementType": "geometry.fill",
-            "stylers": [{ "color": "#ffffff" }]
-          },
-          {
-            "featureType": "road.local",
-            "elementType": "geometry.fill",
-            "stylers": [{ "color": "#ffffff" }]
-          },
-          {
-            "featureType": "water",
-            "elementType": "geometry.fill",
-            "stylers": [{ "color": "#e4f1fe" }]
-          }
-        ]
-      });
+      try {
+        mapInstance.current = new window.google.maps.Map(mapRef.current, {
+          center: { lat: initialLat, lng: initialLng },
+          zoom: 16,
+          mapTypeControl: false,
+          fullscreenControl: false,
+          streetViewControl: false,
+          zoomControl: true,
+          styles: [
+            {
+              "featureType": "all",
+              "elementType": "labels.text.fill",
+              "stylers": [{ "color": "#7c93a3" }]
+            },
+            {
+              "featureType": "administrative.country",
+              "elementType": "geometry.stroke",
+              "stylers": [{ "color": "#e0e0e0" }]
+            },
+            {
+              "featureType": "landscape",
+              "elementType": "geometry.fill",
+              "stylers": [{ "color": "#f8f9fa" }]
+            },
+            {
+              "featureType": "poi",
+              "elementType": "geometry.fill",
+              "stylers": [{ "color": "#f1f3f4" }]
+            },
+            {
+              "featureType": "road",
+              "elementType": "geometry.fill",
+              "stylers": [{ "color": "#ffffff" }]
+            },
+            {
+              "featureType": "road.local",
+              "elementType": "geometry.fill",
+              "stylers": [{ "color": "#ffffff" }]
+            },
+            {
+              "featureType": "water",
+              "elementType": "geometry.fill",
+              "stylers": [{ "color": "#e4f1fe" }]
+            }
+          ]
+        });
+      } catch (err) {
+        console.error("Error creating Google Map instance:", err);
+        window.googleMapsAuthFailed = true;
+        setUseLeafletFallback(true);
+      }
     }
 
     return () => {
@@ -162,7 +178,7 @@ export default function PublicTracking() {
       }
       mapInstance.current = null;
     };
-  }, [loading, error, mapsLoaded]);
+  }, [loading, error, mapsLoaded, useLeafletFallback]);
 
   // Update map marker
   useEffect(() => {
